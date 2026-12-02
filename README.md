@@ -47,3 +47,13 @@ Credits: cast scans (CC BY 4.0) by deep3dstudio and yaro.pro via Sketchfab; set 
 ## License
 
 Code is MIT licensed (see [LICENSE](LICENSE)). Third-party assets keep their own licenses: cast scans are CC BY 4.0 (credits above), Poly Haven props and textures are CC0.
+
+## Brand
+
+Lukuluku is a DesignPraise product ("lukuluku · by DesignPraise"). The full proposal is the "Lukuluku — brand proposal" design canvas.
+
+- **Mark:** one unbroken line drawing two lenses joined by a hairpin (built like the dp lettermark), with the amber keyframe diamond as the catch-light.
+- **Colour:** darkroom neutrals (`#0f0f10` ground, `#18181a` panels, `#ededed` text) so the interface never tints the image; magenta `#d903ee` for fills, orchid `#f08cff` for magenta text, amber `#ffa800` as the single signal; DesignPraise violet only in the "by DesignPraise" line. Sliders stay neutral.
+- **Type:** DesignPraise Sans (a build of Google Sans Flex) and Google Sans Code, both under the SIL Open Font License, in `src/fonts/`.
+- **Look codes** are set in mono with amber diamond separators: `L7◆O1◆H0◆C1`.
+- **Icons:** magenta tile with the mark in darkroom black and a white catch-light; regenerate from `assets/` (the Android build runs `capacitor-assets` with a magenta icon background).

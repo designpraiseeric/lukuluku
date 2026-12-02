@@ -200,7 +200,7 @@ function renderCam() {
   <div class="sec"><h2>Colour science <span class="code">${L.C}</span></h2><select data-look-s="C">${opt(Object.entries(CAT.color).map(([k, v]) => [k, v.name]), L.C)}</select><div class="note">${esc(CAT.color[L.C].recipe)}</div></div>
   <div class="sec"><h2>Glass, filter, medium</h2>${row('Glass', `<select data-look-s="K">${opt(Object.entries(CAT.lens).map(([k, v]) => [k, v.name]), L.K)}</select>`)}${row('Diffusion', `<select data-look-s="D">${opt(Object.entries(CAT.diffusion).map(([k, v]) => [k, v.name]), L.D)}</select>`)}${row('Medium', `<select data-look-s="M">${opt(Object.entries(CAT.medium).map(([k, v]) => [k, v.name]), L.M)}</select>`)}
     ${row('Exposure', `<input type="range" min="-3" max="3" step=".1" data-look-s="exp" value="${L.exp || 0}">`)}</div>`;
-  $('#lookCode').textContent = [L.L, c.O, L.H, L.C, L.K, L.D, L.M].join('·') + ' · ' + (CAT.aspect[L.A]?.short || L.A);
+  $('#lookCode').innerHTML = [L.L, c.O, L.H, L.C, L.K, L.D, L.M].join('<em>◆</em>') + ' · ' + (CAT.aspect[L.A]?.short || L.A); $('#lookCode').classList.add('lc');
 }
 let qfAz = '0', qfEl = '0';
 $('#p-cam').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;

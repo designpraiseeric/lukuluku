@@ -49,7 +49,7 @@ export class Engine {
     // editor helpers
     this.grid = new THREE.GridHelper(40, 40, 0x555555, 0x333333); this.grid.material.opacity = .35; this.grid.material.transparent = true; this.helpers.add(this.grid);
     this.camHelper = new THREE.CameraHelper(this.shotCam); this.helpers.add(this.camHelper);
-    this.selBox = new THREE.BoxHelper(undefined, 0xd9a441); this.selBox.visible = false; this.helpers.add(this.selBox);
+    this.selBox = new THREE.BoxHelper(undefined, 0xffa800); this.selBox.visible = false; this.helpers.add(this.selBox);
     this.rt = null; this.size = '';
   }
 
