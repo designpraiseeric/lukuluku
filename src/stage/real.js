@@ -216,7 +216,7 @@ export async function assemble(p) {
     let m;
     if (M.tex) {   // MakeHuman texture: detail kept as luminance, tinted by zone colour
       g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2));
-      if (it.kind === 'eyes') m = new THREE.MeshStandardMaterial({ map: tex(M.tex), color: new THREE.Color(.78, .74, .7), roughness: .15 });
+      if (it.kind === 'eyes') m = new THREE.MeshStandardMaterial({ map: tex(M.tex), color: new THREE.Color(.55, .52, .5), roughness: .2 });
       else if (['hair', 'brows', 'lashes'].includes(it.kind)) m = new THREE.MeshStandardMaterial({ map: tex(M.tex), color: new THREE.Color(r.hairCol).multiplyScalar(2), alphaTest: .4, side: THREE.DoubleSide, roughness: .75 });
       else {
         const col = new Float32Array(n * 3), z1 = new THREE.Color(r.c1).multiplyScalar(1.9), z0 = new THREE.Color(r.c2).multiplyScalar(1.9), sh = new THREE.Color('#2a2622').multiplyScalar(1.9);
