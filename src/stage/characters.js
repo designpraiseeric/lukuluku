@@ -3,6 +3,7 @@
    headwear and costume clearly enough for a storyboard and for an AI to read, with exact joints
    for pose maps. Faces +Z; character's left is +X. Units: metres. */
 import * as THREE from './three.bundle.js';
+import { syncReal } from './real.js';
 
 /* ---------------- palettes ---------------- */
 export const SKIN = [
@@ -73,20 +74,20 @@ export const POSES = {
   sitlean: { label: 'Sitting, leaning forward', word: 'seated, leaning forward with elbows on knees', j: P({ spine: [26, 0, 0], chest: [8, 0, 0], head: [-22, 0, 0], thL: [-88, 0, 6], thR: [-88, 0, -6], shL: [80, 0, 0], shR: [80, 0, 0], uaL: [-45, 0, 0], uaR: [-45, 0, 0], faL: [-70, 0, 0], faR: [-70, 0, 0] }), sit: 1 },
   sitfloor: { label: 'Sitting on the floor', word: 'sitting cross-legged on the floor', j: P({ thL: [-78, -30, 40], thR: [-78, 30, -40], shL: [130, 0, 0], shR: [130, 0, 0], uaL: [-20, 0, 8], uaR: [-20, 0, -8], faL: [-50, 0, 0], faR: [-50, 0, 0] }), floor: 1 },
   kneel: { label: 'Kneeling', word: 'kneeling', j: P({ thL: [-5, 0, 3], thR: [-5, 0, -3], shL: [95, 0, 0], shR: [95, 0, 0], footL: [60, 0, 0], footR: [60, 0, 0], uaL: [-5, 0, 6], uaR: [-5, 0, -6], faL: [-15, 0, 0], faR: [-15, 0, 0] }), kneel: 1 },
-  pray: { label: 'Kneeling in prayer', word: 'kneeling in prayer, hands together', j: P({ thL: [-5, 0, 3], thR: [-5, 0, -3], shL: [95, 0, 0], shR: [95, 0, 0], footL: [60, 0, 0], footR: [60, 0, 0], head: [22, 0, 0], uaL: [-30, 0, -14], uaR: [-30, 0, 14], faL: [-105, 25, 0], faR: [-105, -25, 0] }), kneel: 1 },
+  pray: { label: 'Kneeling in prayer', word: 'kneeling in prayer, hands together', j: P({ thL: [-5, 0, 3], thR: [-5, 0, -3], shL: [95, 0, 0], shR: [95, 0, 0], footL: [60, 0, 0], footR: [60, 0, 0], head: [22, 0, 0], uaL: [-30, 0, -14], uaR: [-30, 0, 14], faL: [-105, -25, 0], faR: [-105, 25, 0] }), kneel: 1 },
   lie: { label: 'Lying on the back', word: 'lying on their back', j: P({ uaL: [0, 0, 10], uaR: [0, 0, -10], faL: [-10, 0, 0], faR: [-10, 0, 0] }), lie: 1 },
-  arms_crossed: { label: 'Arms crossed', word: 'standing with arms crossed', j: P({ uaL: [-18, 0, 12], uaR: [-18, 0, -12], faL: [-100, 78, 0], faR: [-100, -78, 0] }) },
+  arms_crossed: { label: 'Arms crossed', word: 'standing with arms crossed', j: P({ uaL: [-18, 0, 12], uaR: [-18, 0, -12], faL: [-100, -78, 0], faR: [-100, 78, 0] }) },
   hips: { label: 'Hands on hips', word: 'standing with hands on hips', j: P({ uaL: [8, 0, 42], uaR: [8, 0, -42], faL: [-95, -70, 0], faR: [-95, 70, 0] }) },
   point: { label: 'Pointing', word: 'pointing ahead', j: P({ uaR: [-82, 0, -8], faR: [-4, 0, 0], uaL: [0, 0, 6], faL: [-10, 0, 0], chest: [0, -8, 0] }) },
-  phone: { label: 'On the phone', word: 'talking on a phone held to the ear', j: P({ uaR: [-25, 0, -32], faR: [-150, -30, 0], uaL: [0, 0, 6], faL: [-10, 0, 0], head: [0, 0, -6] }), prop: 'phoneEar' },
-  texting: { label: 'Looking at a phone', word: 'looking down at a phone in their hands', j: P({ uaL: [-12, 0, -2], uaR: [-12, 0, 2], faL: [-88, 32, 0], faR: [-88, -32, 0], head: [28, 0, 0] }), prop: 'phoneHand' },
+  phone: { label: 'On the phone', word: 'talking on a phone held to the ear', j: P({ uaR: [-25, 0, -32], faR: [-150, 20, 0], uaL: [0, 0, 6], faL: [-10, 0, 0], head: [0, 0, -6] }), prop: 'phoneEar' },
+  texting: { label: 'Looking at a phone', word: 'looking down at a phone in their hands', j: P({ uaL: [-12, 0, -2], uaR: [-12, 0, 2], faL: [-88, -32, 0], faR: [-88, 32, 0], head: [28, 0, 0] }), prop: 'phoneHand' },
   wave: { label: 'Waving', word: 'waving', j: P({ uaR: [0, 0, -105], faR: [0, 0, -65], uaL: [0, 0, 6], faL: [-10, 0, 0] }) },
   hug: { label: 'Arms open / embrace', word: 'reaching forward with open arms', j: P({ uaL: [-68, 0, 22], uaR: [-68, 0, -22], faL: [-35, 20, 0], faR: [-35, -20, 0] }) },
   worship: { label: 'Hands raised', word: 'with both hands raised', j: P({ uaL: [-20, 0, 150], uaR: [-20, 0, -150], faL: [-15, 0, 0], faR: [-15, 0, 0], head: [-18, 0, 0] }) },
   pockets: { label: 'Hands in pockets', word: 'standing with hands in pockets', j: P({ uaL: [6, 0, 12], uaR: [6, 0, -12], faL: [-28, -20, 0], faR: [-28, 20, 0] }) },
-  think: { label: 'Hand on chin', word: 'thinking, hand on chin', j: P({ uaL: [-20, 0, 10], faL: [-95, 75, 0], uaR: [-30, 0, -10], faR: [-140, -40, 0], head: [6, 0, 0] }) },
-  grief: { label: 'Face in hands', word: 'with their face buried in their hands', j: P({ spine: [16, 0, 0], head: [30, 0, 0], uaL: [-45, 0, -6], uaR: [-45, 0, 6], faL: [-140, 20, 0], faR: [-140, -20, 0] }) },
-  defend: { label: 'Guarded / fists up', word: 'in a guarded stance with fists raised', j: P({ thL: [-12, 0, 4], shL: [14, 0, 0], thR: [8, 0, -6], shR: [14, 0, 0], spine: [6, 0, 0], uaL: [-40, 0, 10], uaR: [-40, 0, -10], faL: [-125, 20, 0], faR: [-125, -20, 0] }), dy: -.02 },
+  think: { label: 'Hand on chin', word: 'thinking, hand on chin', j: P({ uaL: [-20, 0, 10], faL: [-95, -75, 0], uaR: [-30, 0, -10], faR: [-140, 30, 0], head: [6, 0, 0] }) },
+  grief: { label: 'Face in hands', word: 'with their face buried in their hands', j: P({ spine: [16, 0, 0], head: [30, 0, 0], uaL: [-45, 0, -6], uaR: [-45, 0, 6], faL: [-140, -20, 0], faR: [-140, 20, 0] }) },
+  defend: { label: 'Guarded / fists up', word: 'in a guarded stance with fists raised', j: P({ thL: [-12, 0, 4], shL: [14, 0, 0], thR: [8, 0, -6], shR: [14, 0, 0], spine: [6, 0, 0], uaL: [-40, 0, 10], uaR: [-40, 0, -10], faL: [-125, -20, 0], faR: [-125, 20, 0] }), dy: -.02 },
   carry: { label: 'Carrying on the head', word: 'balancing a load on their head with one hand', j: P({ uaR: [-10, 0, -150], faR: [-20, 0, -15], uaL: [0, 0, 6], faL: [-10, 0, 0] }), prop: 'headLoad' },
 };
 
@@ -212,8 +213,8 @@ export function buildPerson(p) {
   // props
   const propM = new THREE.MeshStandardMaterial({ color: '#111', roughness: .3, metalness: .2 });
   const pr = POSES[p.pose]?.prop;
-  if (pr === 'phoneEar' || pr === 'phoneHand') add(J.handR, new THREE.BoxGeometry(.04 * H, .085 * H, .007 * H), propM, 0, -.05 * H, .02 * H);
-  if (pr === 'headLoad') add(J.head, new THREE.CylinderGeometry(.2 * H / 1.7, .17 * H / 1.7, .08, 20), new THREE.MeshStandardMaterial({ color: '#a86a2c', roughness: .8 }), 0, hr * 2.15, 0);
+  if (pr === 'phoneEar' || pr === 'phoneHand') add(J.handR, new THREE.BoxGeometry(.04 * H, .085 * H, .007 * H), propM, 0, -.05 * H, .02 * H).userData.prop = true;
+  if (pr === 'headLoad') add(J.head, new THREE.CylinderGeometry(.2 * H / 1.7, .17 * H / 1.7, .08, 20), new THREE.MeshStandardMaterial({ color: '#a86a2c', roughness: .8 }), 0, hr * 2.15, 0).userData.prop = true;
 
   root.userData.J = J; root.userData.H = H; root.userData.p = p;
   root.userData.rest = Object.fromEntries(Object.entries(J).map(([k, g]) => [k, g.quaternion.clone()]));
@@ -257,7 +258,7 @@ const D2R = Math.PI / 180;
 export function applyPose(root, poseId) {
   const P0 = POSES[poseId] || POSES.stand, J = root.userData.J, rest = root.userData.rest, H = root.userData.H;
   for (const [k, g] of Object.entries(J)) g.quaternion.copy(rest[k]);
-  for (const [k, [x, y, z]] of Object.entries(P0.j)) if (J[k]) J[k].quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D2R, y * D2R, z * D2R, 'XYZ')));
+  for (const [k, [x, y, z]] of Object.entries(P0.j)) if (J[k]) J[k].quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D2R, y * D2R, z * D2R, k.startsWith('fa') ? 'YXZ' : 'XYZ'))); // forearm Y = swing about the upper-arm axis (+ outward on the left)
   const hips = J.hips; hips.position.y = root.userData.hipRestY; hips.rotation.x = 0;
   if (P0.sit) hips.position.y = .265 * H + .03; // seat height scales with the person; chairs are .45 m for adults
   if (P0.floor) hips.position.y = .085 * H;
@@ -265,13 +266,14 @@ export function applyPose(root, poseId) {
   if (P0.lie) { hips.position.y = .07 * H; hips.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))); hips.position.z = 0; }
   if (P0.dy) hips.position.y += P0.dy * H;
   root.userData.pose = poseId; root.userData.headBase = J.head.quaternion.clone(); root.userData.neckBase = J.neck.quaternion.clone();
+  syncReal(root);
 }
 
 /* eyeline: turn neck + head toward a world point, limited like a real neck */
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 export function lookAtPoint(root, world) {
   const J = root.userData.J; J.head.quaternion.copy(root.userData.headBase); J.neck.quaternion.copy(root.userData.neckBase);
-  if (!world) return;
+  if (!world) { syncReal(root); return; }
   root.updateMatrixWorld(true);
   const eye = new THREE.Vector3(); J.head.localToWorld(eye.set(0, root.userData.H / 15, 0));
   const parentInv = new THREE.Matrix4().copy(J.neck.matrixWorld).invert();
@@ -282,6 +284,7 @@ export function lookAtPoint(root, world) {
   const full = ang > lim ? base.clone().slerp(target, lim / ang) : target;
   J.neck.quaternion.copy(root.userData.neckBase).slerp(root.userData.neckBase.clone().multiply(base.clone().invert().multiply(full)), .3);
   J.head.quaternion.copy(base).slerp(full, .7);
+  syncReal(root);
 }
 
 /* words for prompts */

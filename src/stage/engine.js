@@ -3,6 +3,7 @@ import * as THREE from './three.bundle.js';
 import { CATALOG as CAT } from './catalog.js';
 import { Post, lutTexture } from './post.js';
 import { buildPerson, applyPose, lookAtPoint, defaultPerson } from './characters.js';
+import { attachReal } from './real.js';
 import { buildObject, KIT } from './sets.js';
 
 export const OPTICS = { O5: { f: 14, N: 4, fisheye: .32 }, O2: { f: 24, N: 8 }, O1: { f: 40, N: 2.8 }, O7: { f: 50, N: 2, bokeh: 'hex' }, O4: { f: 50, N: 2.8, bokeh: 'oval', ana: 1 }, O6: { f: 85, N: 1.4 }, O3: { f: 135, N: 2.8 } };
@@ -66,6 +67,7 @@ export class Engine {
     const g = person ? buildPerson(d) : buildObject(d);
     if (person) { g.position.set(d.pos[0], d.y || 0, d.pos[1]); g.rotation.y = (d.rotY || 0) * D2R; }
     g.userData.id = d.id; g.userData.isPerson = person; g.traverse(o => o.userData.owner = d.id);
+    if (person && d.real) { g.userData.realWanted = d.real; attachReal(g, d.real).then(() => { this.dirty = true; if (this.selected === d.id) this.select(d.id); }).catch(e => console.warn('realistic body', e)); }
     this.scene.add(g); this.ents.set(d.id, g); return g;
   }
   rebuild(id) { const d = this.find(id); if (!d) return; const old = this.ents.get(id); if (old) this.scene.remove(old); const g = this.addEnt(d, !!d.age); this.applyLook(); if (this.selected === id) this.select(id); return g; }
@@ -230,7 +232,13 @@ export class Engine {
     let far = 0; const corners = []; const all = new THREE.Box3(); for (const g of this.ents.values()) all.expandByObject(g);
     for (const x of [all.min.x, all.max.x]) for (const y of [all.min.y, all.max.y]) for (const z of [all.min.z, all.max.z]) corners.push(new THREE.Vector3(x, y, z));
     for (const c of corners) far = Math.max(far, -c.applyMatrix4(cam.matrixWorldInverse).z); far = Math.min(far, 60);
-    const m = new THREE.ShaderMaterial({ uniforms: { n: { value: .3 }, f: { value: Math.max(far, 3) } }, vertexShader: `varying float vz; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vz=-mv.z; gl_Position=projectionMatrix*mv; }`,
+    const m = new THREE.ShaderMaterial({ uniforms: { n: { value: .3 }, f: { value: Math.max(far, 3) } }, vertexShader: `#include <common>
+#include <skinning_pars_vertex>
+varying float vz; void main(){
+#include <skinbase_vertex>
+#include <begin_vertex>
+#include <skinning_vertex>
+vec4 mv=modelViewMatrix*vec4(transformed,1.); vz=-mv.z; gl_Position=projectionMatrix*mv; }`,
       fragmentShader: `uniform float n,f; varying float vz; void main(){ float t=clamp((vz-n)/(f-n),0.,1.); float d=1.-pow(t,.6); gl_FragColor=vec4(vec3(d),1.); }` });
     this.wildWalls(cam); const out = new THREE.WebGLRenderTarget(W, H); const bg = this.scene.background, fog = this.scene.fog; this.scene.background = new THREE.Color(0); this.scene.fog = null; this.hideFx(false); this.scene.overrideMaterial = m;
     this.R.setRenderTarget(out); this.R.render(this.scene, cam); this.scene.overrideMaterial = null; this.scene.background = bg; this.scene.fog = fog; this.hideFx(true);

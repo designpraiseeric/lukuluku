@@ -4,6 +4,7 @@ import { CATALOG as CAT } from './catalog.js';
 import { Engine, OPTICS } from './engine.js';
 import { PRESETS, KIT, newObj } from './sets.js';
 import * as CH from './characters.js';
+import { REAL } from './real.js';
 import { buildPrompt, analyse, coverage, shotJSON, frameCam, FRAMES } from './shots.js';
 import { zip, storyboardPDF, canvasBlob } from './exports.js';
 
@@ -88,6 +89,7 @@ function renderLists() {
 }
 for (const L of ['#castList', '#setList']) { $(L).addEventListener('click', e => { const it = e.target.closest('.it'); if (it) select(it.dataset.id); }); $(L).addEventListener('keydown', e => { if (e.key === 'Enter') { const it = e.target.closest('.it'); if (it) select(it.dataset.id); } }); }
 $('#kitSel').innerHTML = Object.entries(KIT).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
+const FIXEDQ = /[?&]fixedq/.test(location.search); // for capture: keep the chosen render quality
 const QUICK = [{ sex: 'f', age: 'young', skin: 's2', hair: 'afro', costume: 'ankara_dress', c1: 'orange', c2: 'teal' }, { sex: 'm', age: 'adult', skin: 's3', costume: 'senator', c1: 'navy', c2: 'navy', facial: 'beard' }, { sex: 'f', age: 'elder', skin: 's2', costume: 'buba_iro', headwear: 'gele', c1: 'gold', c2: 'wine' }, { sex: 'm', age: 'child', skin: 's4', costume: 'school', c1: 'white', c2: 'navy' }, { sex: 'f', age: 'teen', skin: 's5', costume: 'hoodie', hair: 'braids', c1: 'lavender', c2: 'black' }, { sex: 'm', age: 'young', skin: 's1', costume: 'tee_jeans', hair: 'locs', c1: 'black', c2: 'denim' }];
 $('#addPerson').onclick = () => { const q = QUICK[doc.people.length % QUICK.length]; const t = new THREE.Vector3().fromArray(doc.cam.target); const p = Object.assign(CH.defaultPerson(q), { id: 'p' + (PID++), pos: [t.x + (Math.random() - .5) * .8, t.z + (Math.random() - .5) * .4], rotY: 0, y: 0 });
   p.name = uniqueName(p.name); const toCam = engine.shotCam.position.clone().sub(t); p.rotY = Math.atan2(toCam.x, toCam.z) / D2R; doc.people.push(p); engine.addEnt(p, true); engine.applyLook(); commit(); renderLists(); select(p.id); };
@@ -112,6 +114,7 @@ function renderInspector() {
     const cur = CH.COSTUMES[d.costume]; const c1 = d.c1 || cur.d[0], c2 = d.c2 || cur.d[1];
     el.innerHTML = `<div class="sec"><h2>Person</h2>
       ${row('Name', `<input type="text" data-f="name" value="${esc(d.name)}">`)}
+      ${row('Body', `<select data-f="real"><option value="">Blocking figure</option>${Object.entries(REAL).map(([k, v]) => `<option value="${k}"${d.real === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select>`)}
       ${row('Pose', `<select data-f="pose">${opt(Object.entries(CH.POSES).map(([k, v]) => [k, v.label]), d.pose)}</select>`)}
       ${row('Looks at', `<select data-f="lookAt">${opt([['none', 'Their own direction'], ['camera', 'Into the lens'], ...others], d.lookAt)}</select>`)}
       ${row('Turn', `<input type="range" min="-180" max="180" step="1" data-f="rotY" value="${Math.round(((d.rotY + 540) % 360) - 180)}" aria-label="Turn">`)}
@@ -166,7 +169,7 @@ $('#p-insp').addEventListener('input', e => { const t = e.target;
   } });
 $('#p-insp').addEventListener('change', e => { const t = e.target, f = t.dataset.f; if (t.dataset.env) { commit(); return; }
   const d = engine.find(engine.selected); if (!d) return;
-  if (d.age && ['pose', 'lookAt', 'age', 'sex', 'build', 'heritage', 'hair', 'headwear', 'facial', 'costume'].includes(f)) { d[f] = t.value; if (f === 'costume') { d.c1 = null; d.c2 = null; } engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); }
+  if (d.age && ['real', 'pose', 'lookAt', 'age', 'sex', 'build', 'heritage', 'hair', 'headwear', 'facial', 'costume'].includes(f)) { d[f] = t.value; if (f === 'costume') { d.c1 = null; d.c2 = null; } engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); }
   commit(); });
 $('#p-insp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = engine.find(engine.selected);
   if (b.dataset.sw && d) { d[b.dataset.sw] = b.dataset.v; engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); commit(); }
@@ -374,7 +377,7 @@ const hashPreset = location.hash.slice(1); if (PRESETS[hashPreset]) start = newD
 setDoc(start || newDoc('parlour'));
 let last = performance.now(), acc = 0, frames = 0, slow = 0;
 function frame(now) { requestAnimationFrame(frame); engine.render(now / 1000); frames++; acc += now - last; last = now;
-  if (acc > 800) { const ms = acc / frames; $('#hudR').textContent = `${ms.toFixed(0)} ms · ${engine.vp ? engine.vp.w + '×' + engine.vp.h : ''}`; if (ms > 60 && engine.quality > .45 && ++slow > 3) { engine.quality = engine.quality > .7 ? .66 : .45; $('#quality').value = String(engine.quality); slow = 0; toast('Dropped render quality to keep it smooth'); } acc = frames = 0; placeThirds(); } }
+  if (acc > 800) { const ms = acc / frames; $('#hudR').textContent = `${ms.toFixed(0)} ms · ${engine.vp ? engine.vp.w + '×' + engine.vp.h : ''}`; if (!FIXEDQ && ms > 60 && engine.quality > .45 && ++slow > 3) { engine.quality = engine.quality > .7 ? .66 : .45; $('#quality').value = String(engine.quality); slow = 0; toast('Dropped render quality to keep it smooth'); } acc = frames = 0; placeThirds(); } }
 requestAnimationFrame(frame);
 addEventListener('resize', () => { placeThirds(); });
 if (window.LUKULUKU_REPO) { const b = $('#backLab'); if (b) b.hidden = false; }
