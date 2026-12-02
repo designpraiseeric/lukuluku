@@ -108,6 +108,7 @@ export class Engine {
     const sunAt = (az, el, E, col) => { this.sun.position.copy(place(az, el, 25)); this.sun.target.position.copy(S); this.sun.intensity = E; this.sun.color.set(col); };
     let prac = 1, hazeTint = '#8a8278';
     switch (L.L) {
+      case 'LX': prac = 1; this.hemi.intensity = Math.max(this.hemi.intensity, .02); break;
       case 'L1': spot(0, 30, 25, 9, '#fff4e8', 1, .5, 2.4, 10); spot(1, -40, 10, 6, '#fff4e8', 1, .6, 2.4); spot(2, 160, 45, 6, '#fff0e0', .8, .4, 2.2); this.hemi.intensity = Math.max(this.hemi.intensity, .9); prac = .5; break;
       case 'L7': spot(0, 52, 35, 10, '#fff4ec', .45, .3, 2.3, 3); spot(1, -40, 5, 2.2, '#fff0e0', 1, .5); spot(2, 150, 40, 7, '#fff0dd', .6, .3); this.hemi.intensity *= .6; prac = .7; break;
       case 'L3': spot(0, 78, 12, 7, '#eef0ff', 1, .6, 2.6, 14); spot(1, -60, 5, 2.2, '#ffe6c8', 1, .6); prac = 1.1; this.hemi.intensity = Math.max(this.hemi.intensity, .15); hazeTint = '#9aa0aa'; break;
@@ -145,6 +146,7 @@ export class Engine {
     if (haze && this.sun.intensity > 0) { const s = new THREE.SpotLight(this.sun.color, 0); s.position.copy(S).addScaledVector(this.sun.position.clone().sub(S).normalize(), 6); s.target.position.copy(S).add(new THREE.Vector3(0, -1, 0)); this.addShaft(s, .03, 1.2); }
     // colour science LUT
     if (this.lutId !== L.C) { this.lut = await lutTexture(L.C); this.lutId = L.C; }
+    if (!this.lut0) this.lut0 = await lutTexture('C0');
     this.dirty = true;
   }
   addShaft(light, k, rad) {
@@ -186,8 +188,12 @@ export class Engine {
     R.setRenderTarget(this.lin); R.render(this.dofS, this.qCam);
     const look = { ...this.doc.look, O: this.doc.cam.O || this.doc.look.O, A: (W / H).toFixed(2) };
     if (opts.plain) { look.M = 'M0'; look.D = 'D0'; look.K = 'K0'; }
-    if (out) { this.post.render(this.lin, look, this.lut, out, { seed: opts.seed }); }
-    else { R.setRenderTarget(null); R.setViewport(vp.x, vp.y, vp.w, vp.h); R.setScissor(vp.x, vp.y, vp.w, vp.h); R.setScissorTest(true); this.post.render(this.lin, look, this.lut, null, {}); R.setScissorTest(false); }
+    const po = { seed: opts.seed, lut0: this.lut0, noGrade: !!opts.noGrade };
+    if (out) { this.post.render(this.lin, look, this.lut, out, po); }
+    else { R.setRenderTarget(null); R.setViewport(vp.x, vp.y, vp.w, vp.h); R.setScissor(vp.x, vp.y, vp.w, vp.h); R.setScissorTest(true); this.post.render(this.lin, look, this.lut, null, po);
+      if (this.split != null && !opts.plain) {   // before / after: the left part without the grade
+        R.setViewport(vp.x, vp.y, vp.w, vp.h); R.setScissor(vp.x, vp.y, Math.round(vp.w * this.split), vp.h); this.post.render(this.lin, look, this.lut, null, { ...po, noGrade: true }); }
+      R.setScissorTest(false); }
   }
   /* wild walls: walls between the camera and what it looks at are pulled, as on a studio set */
   wildWalls(cam) {
@@ -232,6 +238,37 @@ export class Engine {
   readTarget(rt, W, H) { const buf = new Uint8Array(W * H * 4); this.R.readRenderTargetPixels(rt, 0, 0, W, H, buf); const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d'); const img = ctx.createImageData(W, H);
     for (let y = 0; y < H; y++) img.data.set(buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); ctx.putImageData(img, 0, 0); return cv; }
   hideFx(v) { this.shafts.visible = this.glows.visible = v; }
+  rigLights() {   // the current look's built-in rig as plain data, to turn into editable lights
+    const out = [];
+    for (const s of this.rig) if (s.visible && s.intensity > 0) out.push({ pos: s.position.toArray(), aim: s.target.position.toArray(), color: '#' + s.color.getHexString(), I: s.intensity, beam: s.angle * 2 / D2R, soft: s.penumbra, shadow: s.castShadow });
+    if (this.sun.intensity > 0) { const d = this.sun.position.clone().sub(this.sun.target.position).normalize(); const p = this.sun.target.position.clone().addScaledVector(d, 9);
+      out.push({ pos: p.toArray(), aim: this.sun.target.position.toArray(), color: '#' + this.sun.color.getHexString(), I: this.sun.intensity * 81 * 1.1, beam: 20, soft: .1, shadow: true, sun: 1 }); }
+    if (this.point.intensity > 0) out.push({ pos: this.point.position.toArray(), aim: null, color: '#' + this.point.color.getHexString(), I: this.point.intensity, point: 1 });
+    return out;
+  }
+  async lookCanvas(look, W, H) {   // the shot under another look (compare / pins)
+    const keep = this.doc.look; this.doc.look = look; await this.applyLook();
+    const cv = this.beauty(W, H); this.doc.look = keep; await this.applyLook(); return cv;
+  }
+  gradeImage(img, mode, opts = {}) {   // your own frame through the current look: mode 'srgb' | 'log'
+    const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height, t = new THREE.Texture(img); t.needsUpdate = true; t.flipY = true;
+    const lin = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false }), out = new THREE.WebGLRenderTarget(W, H);
+    this.post.decode(t, lin, mode === 'log' ? 0 : 1);
+    const look = { ...this.doc.look, O: this.doc.cam.O || this.doc.look.O, A: (W / H).toFixed(2) };
+    this.post.render(lin, look, this.lut, out, { seed: 3, lut0: this.lut0, noGrade: !!opts.noGrade });
+    const cv = this.readTarget(out, W, H); lin.dispose(); out.dispose(); t.dispose(); this.post.size = ''; return cv;
+  }
+  bakeCube(in709, N = 33) {   // the look + grade as a 3D LUT: colour only, spatial effects off
+    const W = N * N, H = N, grid = new Float32Array(W * H * 4);
+    for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) { const i = 4 * (b * W + g * N + r); grid[i] = r / (N - 1); grid[i + 1] = g / (N - 1); grid[i + 2] = b / (N - 1); grid[i + 3] = 1; }
+    const gt = new THREE.DataTexture(grid, W, H, THREE.RGBAFormat, THREE.FloatType); gt.needsUpdate = true;
+    const lin = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, depthBuffer: false }), out = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, depthBuffer: false });
+    this.post.decode(gt, lin, in709 ? 1 : 0);
+    const look = { ...this.doc.look, O: this.doc.cam.O || this.doc.look.O, A: '2.00' };
+    this.post.render(lin, look, this.lut, out, { bake: true, noExposure: in709, lut0: this.lut0, seed: 0 });
+    const px = new Float32Array(W * H * 4); this.R.readRenderTargetPixels(out, 0, 0, W, H, px);
+    lin.dispose(); out.dispose(); gt.dispose(); this.post.size = ''; return { px, W, N };
+  }
   beauty(W, H) { this.fixtures(false); const out = new THREE.WebGLRenderTarget(W, H); this.applyCam(); this.renderFrame(this.shotCam, W, H, out, null, { seed: 7 }); const cv = this.readTarget(out, W, H); out.dispose(); this.size = ''; return cv; }
   depth(W, H) { this.fixtures(false);
     this.applyCam(); const cam = this.shotCam; const box = new THREE.Box3(); for (const p of this.doc.people) { const g = this.ents.get(p.id); if (g) box.expandByObject(g); }
