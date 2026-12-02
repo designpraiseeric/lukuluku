@@ -21,6 +21,8 @@ for page, pre in (('lab.html', ''), ('stage/index.html', '../')):
         if 'rel="manifest"' not in t: t = t.replace('<title>', hh + '\n<title>', 1); open(pp, 'w', encoding='utf-8').write(t)
 json.dump({"name":"Lukuluku: film look lab","short_name":"Lukuluku","description":"See lighting, lenses, atmosphere, film stocks and grades on real faces before you shoot or prompt.","start_url":"./","scope":"./","display":"standalone","orientation":"any","background_color":"#0f0f10","theme_color":"#0f0f10","categories":["photo","productivity","education"],
  "icons":[{"src":"icons/pwa-192.png","sizes":"192x192","type":"image/png"},{"src":"icons/pwa-512.png","sizes":"512x512","type":"image/png"},{"src":"icons/pwa-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]},open(f'{W}/manifest.webmanifest','w'),indent=1)
+# app version (set by the APK workflow) for the in-app update notice
+if os.environ.get('LUKULUKU_VERSION'): json.dump({'version':os.environ['LUKULUKU_VERSION']},open(f'{W}/version.json','w'))
 # service worker: app shell precached (versioned); plates and LUTs cached as they are opened (cache-first)
 files=[];heavy=[]
 for dp,_,fs in os.walk(W):
