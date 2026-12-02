@@ -37,7 +37,15 @@ aside.r{border-right:0;border-left:1px solid var(--line)}
 .sec h2{font-size:12px;font-weight:600;color:var(--dim);margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:6px}
 .list{display:flex;flex-direction:column;gap:2px}
 .it{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;border:1px solid transparent;min-height:36px}
-.it:hover{background:var(--panel2)}.it .lt{margin-left:auto;min-height:0;padding:0 6px;background:none;border:0;color:var(--signal);font-size:14px}.chk{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0}.it.on{border-color:var(--accent);background:#2a1430}
+.it:hover{background:var(--panel2)}.it .lt{margin-left:auto;min-height:0;padding:0 6px;background:none;border:0;color:var(--signal);font-size:14px}.gsl{display:grid;grid-template-columns:92px 1fr 46px;gap:6px;align-items:center;font-size:12.5px;margin:3px 0}.gsl .v{font-family:var(--mono);font-size:11px;text-align:right;cursor:pointer}.gsl input{width:100%;accent-color:#bdbdc2}
+.gwheels{display:grid;grid-template-columns:1fr 1fr;gap:10px 8px}.gwh{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}.gwh canvas{width:100%;max-width:150px;aspect-ratio:1;touch-action:none;cursor:crosshair}.gwh .mini{display:flex;gap:6px;align-items:center;width:100%;font-size:11px;color:var(--dim)}.gwh .mini input{flex:1;accent-color:#bdbdc2}
+.gcurve{width:100%;aspect-ratio:1;background:#111113;border-radius:6px;touch-action:none;cursor:crosshair}
+.scopes{display:grid;grid-template-columns:2fr 1fr;gap:6px}.scopes canvas{width:100%;background:#000;border-radius:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chip{font:11px var(--mono);border:1px solid var(--line);border-radius:12px;padding:4px 8px;cursor:pointer}.chip b{margin-left:6px;color:var(--dim);cursor:pointer}
+.btnlike{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;background:var(--btn)}
+.gsplit{position:absolute;top:0;bottom:0;width:22px;margin-left:-11px;cursor:ew-resize;z-index:6;touch-action:none}.gsplit::before{content:'';position:absolute;left:10px;top:0;bottom:0;width:2px;background:var(--accent)}.gsplit span{position:absolute;top:34px;font:11px var(--mono);color:#fff;text-shadow:0 1px 2px #000}.gsplit span:first-child{right:16px}.gsplit span:last-child{left:16px}
+.gcompare,.gframe{position:absolute;inset:0;z-index:8;background:rgba(11,11,12,.96);overflow:auto;padding:10px}.gctop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.gcgrid{display:grid;gap:8px}.gcgrid figure{margin:0;cursor:pointer}.gcgrid canvas,.gfimg canvas{position:static!important;inset:auto!important;width:100%!important;height:auto!important;display:block;border-radius:4px}.gcgrid figcaption{font:11px var(--mono);color:var(--dim);padding:4px 2px}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;margin:6px 0}.it.on{border-color:var(--accent);background:#2a1430}
 .it .sw{width:14px;height:14px;border-radius:50%;flex:none;border:1px solid #0006}
 .it small{color:var(--dim);margin-left:auto;font-size:11px;white-space:nowrap}
 button,select,input,textarea{font:inherit;color:var(--text)}
@@ -88,7 +96,7 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
 <body>
 <div class="app">
  <header>
-  <a id="backLab" href="../index.html" hidden style="color:var(--dim);text-decoration:none;font-size:13px;white-space:nowrap">← Look lab</a>
+  <a id="backLab" href="../lab.html" hidden style="color:var(--dim);text-decoration:none;font-size:13px;white-space:nowrap" title="The classic look lab with the calibrated reference plates">Classic lab</a>
   <h1 class="brand" title="Lukuluku Stage, by DesignPraise"><svg class="mark" viewBox="-120 -60 240 120" aria-hidden="true"><path d="M -28.4 -35.2 A46 46 0 1 0 -12 0 A12 12 0 0 1 12 0 A46 46 0 1 1 28.4 35.2" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><polygon points="72,-24 80,-16 72,-8 64,-16" fill="#ffa800"/></svg><b>lukuluku</b><span>Stage</span><small>by <i>DesignPraise</i></small></h1>
   <select id="preset" aria-label="Set preset" style="width:auto;max-width:230px"></select>
   <div class="btns" role="group" aria-label="View">
@@ -118,10 +126,11 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
    <div class="tools" id="tools"></div>
   </section>
   <aside class="r" id="right">
-   <div class="tabs" role="tablist"><button data-t="insp" class="on">Selected</button><button data-t="cam">Camera &amp; look</button><button data-t="shots">Shots</button><button data-t="prompt">Prompt</button></div>
+   <div class="tabs" role="tablist"><button data-t="insp" class="on">Selected</button><button data-t="cam">Camera &amp; look</button><button data-t="shots">Shots</button><button data-t="grade">Grade</button><button data-t="prompt">Prompt</button></div>
    <div class="pane on" id="p-insp"></div>
    <div class="pane" id="p-cam"></div>
    <div class="pane" id="p-shots"></div>
+   <div class="pane" id="p-grade"></div>
    <div class="pane" id="p-prompt"></div>
   </aside>
  </div>

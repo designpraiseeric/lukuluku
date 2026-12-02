@@ -119,7 +119,11 @@ export function buildObject(o) {
     if (L.kind === 'point') { light = new THREE.PointLight(col, I, 0, 2); light.castShadow = S.shadow; light.shadow.mapSize.set(512, 512); light.shadow.bias = -.002; light.shadow.radius = 2 + S.soft * 6; }
     else if (L.kind === 'rect') { light = new THREE.PointLight(col, I * .3, 0, 2); light.castShadow = !!o.shadow; }
     else if (L.kind === 'spot') { light = new THREE.SpotLight(col, I, 0, Math.min(1.5, (S.beam / 2) * Math.PI / 180), Math.min(1, .15 + S.soft * .85), 2); light.castShadow = S.shadow; light.shadow.mapSize.set(1024, 1024); light.shadow.bias = -.0004; light.shadow.radius = 2 + S.soft * 8;
-      light.target.position.set(0, (g.userData.lightPos || [0, h, 0])[1] + (KIT[T].film ? -.35 : -h), (KIT[T].film ? 3 : d - .1)); g.add(light.target); }
+      if (o.aim) {   // aimed at a point in the scene (world): express it in this object's frame
+        const dx = o.aim[0] - o.pos[0], dz = o.aim[2] - o.pos[2], r = -(o.rotY || 0), c = Math.cos(r), sn = Math.sin(r);
+        light.target.position.set(dx * c + dz * sn, o.aim[1] - (o.pos[1] || 0), -dx * sn + dz * c);
+      } else light.target.position.set(0, (g.userData.lightPos || [0, h, 0])[1] + (KIT[T].film ? -.35 : -h), (KIT[T].film ? 3 : d - .1));
+      g.add(light.target); }
     else if (L.kind === 'spotsun') { light = new THREE.SpotLight(col, I, 0, .35, .3, 2); light.castShadow = S.shadow; light.shadow.mapSize.set(1024, 1024); light.shadow.bias = -.0004; light.position.set(0, 2.6, -3.2); light.target.position.set(0, 0, 2.5); g.add(light.target); }
     if (L.kind !== 'spotsun') light.position.fromArray(g.userData.lightPos || [0, h, 0]);
     light.userData.base = S.on ? I : 0; light.userData.kind = L.kind; light.userData.film = S.film; light.userData.flicker = S.flicker; light.userData.on = S.on;

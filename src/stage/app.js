@@ -7,6 +7,8 @@ import * as CH from './characters.js';
 import { applyPose } from './characters.js';
 import { prefetchAll, syncReal } from './real.js';
 import { PoseEditor, HANDS } from './poseedit.js';
+import { initLookPanel } from './lookpanel.js';
+import { ensureGradeShape } from './grade.js';
 import { buildPrompt, analyse, coverage, shotJSON, frameCam, FRAMES } from './shots.js';
 import { zip, storyboardPDF, canvasBlob } from './exports.js';
 
@@ -27,7 +29,7 @@ function newDoc(key) {
     cam: { pos: P.cam.pos ? [...P.cam.pos] : [0, 1.5, 3], target: P.cam.target ? [...P.cam.target] : [0, 1.4, 0], O: P.cam.O, N: null, focus: null, focusDist: null, roll: 0, note: '', frameSpec: P.cam.frame ? clone(P.cam) : null },
     look: Object.assign({ L: 'L7', H: 'H0', C: 'C1', K: 'K0', D: 'D0', M: 'M0', A: '2.39', exp: 0 }, P.look), shots: [] };
 }
-function setDoc(d, keepHist) { doc = d; engine.load(doc); if (typeof realBtns === "function") realBtns();
+function setDoc(d, keepHist) { doc = d; doc.look.G = ensureGradeShape(doc.look.G); engine.load(doc); if (lookPanel) lookPanel.sync(); if (typeof realBtns === "function") realBtns();
   if (doc.cam.frameSpec) { const f = doc.cam.frameSpec; const r = frameCam(engine, f.frame, f.size, f.O, f.az || 0, f.el || 0); if (r) Object.assign(doc.cam, r); doc.cam.frameSpec = null; engine.applyLook(); } syncOrbit(); renderAll(); if (!keepHist) { HIST.u = []; HIST.r = []; HIST.last = JSON.stringify(doc); } histBtns(); }
 
 /* ---------------- history + autosave ---------------- */
@@ -184,7 +186,7 @@ function lightSection(d) {
 }
 function setSection() { return `<div class="sec"><h2>Set</h2>${row('Preset', `<b>${esc(PRESETS[doc.preset]?.label || 'Custom')}</b>`)}${row('Sky', `<select data-env="sky">${opt([['night', 'Night'], ['day', 'Day'], ['golden', 'Golden hour'], ['studio', 'Studio black']], doc.env.sky)}</select>`)}${row('Ambient', `<input type="range" min="0" max="1.5" step=".01" data-env="ambient" value="${doc.env.ambient || 0}">`)}${row('Set notes', `<input type="text" data-env="desc" value="${esc(doc.setDesc || '')}" placeholder="adds to the set description in prompts">`)}</div>`; }
 function bindSet() {}
-function setLight(d, f, v) { d[f] = v; if (f === 'on') delete d.I; engine.rebuild(d.id); engine.applyLook(); attachGizmo(); renderLists(); }
+function setLight(d, f, v) { d[f] = v; if (f === 'on' && d.I === 0) delete d.I; if (f === 'kelvin' || f === 'gel') delete d.lightColor; engine.rebuild(d.id); engine.applyLook(); attachGizmo(); renderLists(); }
 $('#p-insp').addEventListener('input', e => { const t = e.target;
   if (t.dataset.lf && t.type === 'range') { const d = engine.find(engine.selected); if (d) { setLight(d, t.dataset.lf, +t.value); const sp = t.parentElement.querySelector('.code'); if (sp) sp.textContent = t.dataset.lf === 'stops' ? `${+t.value > 0 ? '+' : ''}${t.value} st` : t.dataset.lf === 'kelvin' ? `${t.value} K` : t.dataset.lf === 'beam' ? `${t.value}°` : ''; } return; }
   if (t.dataset.env) { if (t.dataset.env === 'desc') { doc.setDesc = t.value; save(); return; } doc.env[t.dataset.env] = t.type === 'range' ? +t.value : t.value; engine.applyLook(); return; }
@@ -245,7 +247,7 @@ function renderCam() {
     ${row('Aspect', `<select data-look-s="A">${opt(Object.entries(CAT.aspect).map(([k, v]) => [k, v.name]), L.A)}</select>`)}
   </div>
   <div class="sec"><h2>Lighting <span class="code">${L.L}</span></h2>${btns('L', CAT.lighting, L.L)}
-    <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:6px"><input type="checkbox" id="rigLock" ${L.rigFrom ? 'checked' : ''}> Lock the lighting to the set (keeps the key on the same side across coverage)</label><div class="note">${esc(CAT.lighting[L.L].recipe)}${CAT.lighting[L.L].ref ? ' <i>' + esc(CAT.lighting[L.L].ref) + '</i>' : ''}</div></div>
+    <div class="btns" style="margin-top:6px"><button data-a="bakeRig" title="Replace this lighting look's built-in rig with real lights in the scene that you can move and adjust">${doc.look.L === 'LX' ? 'Lights are editable' : 'Make these lights editable'}</button></div><label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:6px"><input type="checkbox" id="rigLock" ${L.rigFrom ? 'checked' : ''}> Lock the lighting to the set (keeps the key on the same side across coverage)</label><div class="note">${esc(CAT.lighting[L.L].recipe)}${CAT.lighting[L.L].ref ? ' <i>' + esc(CAT.lighting[L.L].ref) + '</i>' : ''}</div></div>
   <div class="sec"><h2>Atmosphere</h2>${btns('H', CAT.atmosphere, L.H)}</div>
   <div class="sec"><h2>Colour science <span class="code">${L.C}</span></h2><select data-look-s="C">${opt(Object.entries(CAT.color).map(([k, v]) => [k, v.name]), L.C)}</select><div class="note">${esc(CAT.color[L.C].recipe)}</div></div>
   <div class="sec"><h2>Glass, filter, medium</h2>${row('Glass', `<select data-look-s="K">${opt(Object.entries(CAT.lens).map(([k, v]) => [k, v.name]), L.K)}</select>`)}${row('Diffusion', `<select data-look-s="D">${opt(Object.entries(CAT.diffusion).map(([k, v]) => [k, v.name]), L.D)}</select>`)}${row('Medium', `<select data-look-s="M">${opt(Object.entries(CAT.medium).map(([k, v]) => [k, v.name]), L.M)}</select>`)}
@@ -254,6 +256,13 @@ function renderCam() {
 }
 let qfAz = '0', qfEl = '0';
 $('#p-cam').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.a === 'bakeRig') { if (doc.look.L === 'LX') { toast('Already editable: adjust them under Lights'); return; } const L0 = CAT.lighting[doc.look.L]; const specs = engine.rigLights(); let n = 0;
+    for (const sp of specs) { const type = sp.point ? 'bulb' : sp.sun ? 'hmi' : sp.soft >= .6 ? 'softbox' : 'fresnel'; const pos = [sp.pos[0], 0, sp.pos[2]];
+      const rotY = sp.aim ? Math.atan2(sp.aim[0] - sp.pos[0], sp.aim[2] - sp.pos[2]) : 0;
+      const o = newObj(type, { pos, rotY, hang: sp.pos[1], aim: sp.aim, lightColor: sp.color, kelvin: null, I: sp.I, beam: sp.beam, soft: sp.soft, shadow: !!sp.shadow, fixture: false, label: `${String(L0.name).replace(/\s*\(.*\)\s*$/, '')} – ${['key', 'fill', 'back', 'kicker'][n] || 'light ' + (n + 1)}` });
+      if (type === 'bulb') { o.pos = sp.pos.slice(); o.hang = sp.pos[1]; o.fixture = false; }
+      doc.objects.push(o); engine.addEnt(o, false); n++; }
+    doc.look.L = 'LX'; engine.applyLook(); renderCam(); renderLists(); commit(); toast(`${n} lights added: adjust them under Lights`); return; }
   if (b.dataset.qf) { qfAz = $('#qfAz').value; qfEl = $('#qfEl').value; const who = $('#qfWho').value; const names = who === '__all' ? doc.people.map(p => p.name) : [who];
     const r = frameCam(engine, names, b.dataset.qf, doc.cam.O, +qfAz, +qfEl); if (r) { Object.assign(doc.cam, r, { focus: names[0] }); doc.cam.roll = 0; keepFraming.prev = doc.cam.O; syncOrbit(); engine.applyLook(); renderCam(); commit(); hudSoon(); if (outsideSet()) toast('The camera is outside the set walls (they are pulled). A wider lens would keep it inside.'); } return; }
   if (b.dataset.look) { doc.look[b.dataset.look] = b.dataset.v; engine.applyLook(); renderCam(); commit(); }
@@ -390,7 +399,8 @@ async function refine() {
 }
 
 /* ---------------- tabs, hud, keys, projects ---------------- */
-function showTab(t) { $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + t)); if (t === 'prompt') renderPrompt(); if (t === 'shots') renderShots(); if (t === 'cam') renderCam(); }
+let lookPanel = null;
+function showTab(t) { if (t === 'grade' && lookPanel) lookPanel.sync(); $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + t)); if (t === 'prompt') renderPrompt(); if (t === 'shots') renderShots(); if (t === 'cam') renderCam(); }
 $$('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.t));
 let hudT; function hudSoon() { clearTimeout(hudT); hudT = setTimeout(hud, 200); }
 function hud() { if (!doc) return; const A = analyse(engine); $('#hudL').innerHTML = `<b>${esc(cap(A.shotSize))}</b> · ${esc(A.angle)} · ${esc(CAT.optics[doc.cam.O].short)} ${A.focus ? '· focus ' + esc(A.focus) : ''}`; if ($('#p-prompt').classList.contains('on') && document.activeElement?.id !== 'pText') { const t = $('#pText'); if (t) t.value = buildPrompt(engine, { style: pStyle, control: pControl, legend: lastPasses?.legendText }); } }
@@ -436,7 +446,9 @@ function frame(now) { requestAnimationFrame(frame); pose.place(); engine.render(
   if (acc > 800) { const ms = acc / frames; $('#hudR').textContent = `${ms.toFixed(0)} ms · ${engine.vp ? engine.vp.w + '×' + engine.vp.h : ''}`; if (!FIXEDQ && ms > 60 && engine.quality > .45 && ++slow > 3) { engine.quality = engine.quality > .7 ? .66 : .45; $('#quality').value = String(engine.quality); slow = 0; toast('Dropped render quality to keep it smooth'); } acc = frames = 0; placeThirds(); } }
 requestAnimationFrame(frame);
 addEventListener('resize', () => { placeThirds(); });
-if (window.LUKULUKU_REPO) { const b = $('#backLab'); if (b) b.hidden = false; }
+if (window.LUKULUKU_REPO) { const b = $('#backLab'); if (b) b.hidden = false;
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('../sw.js', { scope: '../' }).then(r => r.addEventListener('updatefound', () => { const n = r.installing; n && n.addEventListener('statechange', () => { if (n.state === 'installed' && navigator.serviceWorker.controller) toast('Update ready: reopen Lukuluku to use it'); }); })).catch(() => { }); }
 (async () => { if (!window.claude?.use) return; downloads = await window.claude.use('downloads'); sample = await window.claude.use('sample'); $('#saveProj').hidden = !canSave(); renderAll(); })();
+lookPanel = initLookPanel({ el: $('#p-grade'), vp: $('#cv').parentElement, engine, getDoc: () => doc, commit, toast });
 if (FIXEDQ) window.__lk = { engine, pose, doc: () => doc, select, renderInspector };
 }

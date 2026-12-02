@@ -57,3 +57,7 @@ Lukuluku is a DesignPraise product ("lukuluku · by DesignPraise"). The full pro
 - **Type:** DesignPraise Sans (a build of Google Sans Flex) and Google Sans Code, both under the SIL Open Font License, in `src/fonts/`.
 - **Look codes** are set in mono with amber diamond separators: `L7◆O1◆H0◆C1`.
 - **Icons:** magenta tile with the mark in darkroom black and a white catch-light; regenerate from `assets/` (the Android build runs `capacitor-assets` with a magenta icon background).
+
+## One app: Stage is home (2 Dec 2026)
+
+The look lab is folded into Stage. Opening Lukuluku goes straight to Stage; its **Grade** tab carries the look lab's tools: pin and compare looks on the current shot, before/after split, look strength, sliders, primary and log wheels, RGB and hue curves, waveform and vectorscope, `.cube` LUT export (Rec.709 or LogC3 input), and **Your frame** (any photo or still through the current look). Lighting looks can be turned into editable lights (**Make these lights editable** in Camera & look). The classic look lab with the calibrated reference plates stays at `lab.html`.
