@@ -75,6 +75,7 @@ footer .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spac
 .toast.show{opacity:1}
 button:disabled{cursor:not-allowed}
 .opts button.soon{opacity:.36;border-style:dashed}
+.cap .orb{color:var(--accent);opacity:.8;margin-left:10px;font-size:11px}
 .opts button i{font-style:normal;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);margin-left:4px;vertical-align:1px}
 .axis.na .opts{opacity:.45}
 .empty.soonc{border:1px dashed #5a4a2a;border-radius:4px;background:#14110b;color:#cdbf9f;aspect-ratio:2/1;display:flex;flex-direction:column;justify-content:center;gap:6px}
@@ -131,6 +132,9 @@ button:disabled{cursor:not-allowed}
     <span class="code" id="code">—</span>
     <span class="spacer"></span>
     <div class="hbtns">
+    <div class="seg" id="srcSeg" title="Live 3D renders the scene in your browser: every combination, any camera angle. Plates are the pre-rendered Cycles frames.">
+      <button data-src="live" class="on">Live 3D</button><button data-src="plates">Plates</button>
+    </div>
     <div class="seg" id="modeSeg">
       <button data-mode="scenes" class="on" title="Show the current look on every selected scene">Scenes</button>
       <button data-mode="pins" title="Compare pinned looks on the first selected scene">Compare pins</button>
@@ -205,6 +209,15 @@ const PUBLIC_URL='https://designpraiseeric.github.io/lukuluku/';
 const USER={id:'U',short:'Your frame',name:'Your own frame',ready:true,user:true,subject:'the scene in my reference frame',prompt:'the scene in my reference frame',motion:'held shot with subtle natural movement'};
 const sceneById=id=>id==='U'?USER:CAT.scenes.find(s=>s.id===id);
 let AVAIL=new Set(), userPlate=null, userIn='srgb';
+/* Live 3D: the Blender catalog (cast scans, set, rigs) rendered in the browser; see stage/live.js */
+STATE.src='live';
+const LIVE_IDS=['S1','S1b','S2','S3','S4','S5'];
+let LIVE=null, liveP=null;
+const isLive=()=>STATE.src==='live';
+function liveLab(){ if(!liveP) liveP=import('./stage/live.js').then(m=>(LIVE=new m.LiveLab(gl,glc,'./'))).catch(e=>{ liveP=null; throw new Error('The live 3D renderer could not start on this device ('+(e.message||e)+'). Switch to Plates.'); }); return liveP; }
+const liveSize=()=>matchMedia('(pointer:coarse)').matches||innerWidth<900?[1152,576]:[1536,768];
+const soonItem=v=>!!(v&&v.soon)&&!isLive();
+const sceneReady=s=>!!s&&(s.ready||(isLive()&&LIVE_IDS.includes(s.id)));
 async function loadManifest(){ try{ const r=await fetch('plates/index.json',{cache:'no-cache'}); AVAIL=new Set(await r.json()); }catch(e){ console.warn('plate manifest missing',e); } }
 const plateKey=(sid,l)=>sid==='U'?'U':`${sid}_${l.L}_${l.O}_${l.H}`;
 class SoonError extends Error{}
@@ -234,7 +247,7 @@ precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex;
 ${LOG10}${LOGF}
 uniform float uExp,uIn; uniform vec3 uWB;
 vec3 srgb2lin(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));}
-void main(){vec3 t=texture(tex,uv).rgb; vec3 l=uIn>.5?srgb2lin(t):log2lin(t); o=vec4(max(l,0.)*exp2(uExp)*uWB,1.);}`;
+void main(){vec3 t=texture(tex,uv).rgb; vec3 l=uIn>1.5?t:(uIn>.5?srgb2lin(t):log2lin(t)); o=vec4(max(l,0.)*exp2(uExp)*uWB,1.);}`;
 const FS_PRE=`#version 300 es
 precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex; uniform float thr; uniform vec2 px;
 void main(){vec3 c=(texture(tex,uv+px*vec2(-.5,-.5)).rgb+texture(tex,uv+px*vec2(.5,-.5)).rgb+texture(tex,uv+px*vec2(-.5,.5)).rgb+texture(tex,uv+px*vec2(.5,.5)).rgb)*.25;
@@ -356,6 +369,7 @@ function texFromImage(im){ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_
    return {t,w:im.width,h:im.height}; }
 function plateTexture(sid,look){ const key=plateKey(sid,look);
  if(sid==='U') return userPlate?Promise.resolve(userPlate):Promise.reject(new Error('Add a frame of your own first.'));
+ if(isLive()) return liveLab().then(()=>LIVE.render(sid,look,...liveSize())).catch(e=>{ throw new Error(navigator.onLine||!/fetch|load/i.test(e.message||'')?(e.message||'Live render failed.'):'You are offline and this live scene has not been loaded yet. Open it once while online.'); });
  if(plateTex[key]) return Promise.resolve(plateTex[key]);
  if(!AVAIL.has(key)) return Promise.reject(new SoonError(soonText(sid,look)));
  return new Promise((res,rej)=>{
@@ -386,7 +400,7 @@ async function renderLook(look, sceneId, outCanvas){
  // lens character adds to diffusion (veiling glare, bloom); "Diffusion glow" strength scales the filter part
  const Df={k:Dd.k*dk+(K.bloom||0), thr:Dd.k>0?Dd.thr:0.4, sigma:Dd.sigma||40, lift:(Dd.lift||0)*dk+(K.lift||0), flatten:(Dd.flatten||0)*dk+(K.veil||0), soften:(Dd.soften||0)*Math.min(dk,1.5)};
  const tk=G.temp*0.25, tn=G.tint*0.2; let wb=[1+tk,1-tn,1-tk]; const wl=wb[0]*.2126+wb[1]*.7152+wb[2]*.0722; wb=wb.map(v=>v/wl);
- pass(P.dec,RT.lin,[['tex',pt.t]],{uExp:G.exp,uWB:wb,uIn:(sceneId==='U'&&userIn==='srgb')?1:0});
+ pass(P.dec,RT.lin,[['tex',pt.t]],{uExp:G.exp,uWB:wb,uIn:pt.live?2:(sceneId==='U'&&userIn==='srgb')?1:0});
  const soft=blur2(RT.lin,RT.tmp,RT.soft,(M.softX||0)*s,(M.softY||0)*s);
  const gs=Math.max(M.sharpen?1.6:0, Df.soften?3.5:0, K.edge?5:0, G.sharp>0?1.4:0);
  let g=RT.zero; if(gs>0) g=blur2(RT.lin,RT.tmp,RT.g,gs*s,gs*s);
@@ -411,8 +425,8 @@ function buildSide(){
  const sc=document.createElement('div'); sc.className='axis';
  sc.innerHTML=`<h2>Scenes <span>multiselect</span></h2><div class="opts" id="sceneOpts"></div><div class="note" id="sceneNote"></div>`; side.appendChild(sc);
  const toggleScene=id=>{const i=STATE.scenes.indexOf(id); if(i>=0){if(STATE.scenes.length>1)STATE.scenes.splice(i,1);} else STATE.scenes.push(id); refresh();};
- CAT.scenes.forEach(s=>{const b=document.createElement('button');b.innerHTML=s.id+' '+s.short+(s.ready?'':'<i>soon</i>');b.disabled=!s.ready;b.title=s.ready?s.name:(s.soon||s.name)+' Coming in a future update.';
-  if(!s.ready) b.classList.add('soon');
+ CAT.scenes.forEach(s=>{const ok=sceneReady(s); const b=document.createElement('button');b.innerHTML=s.id+' '+s.short+(ok?'':'<i>soon</i>');b.disabled=!ok;b.title=ok?s.name:(s.soon||s.name)+' Coming in a future update.';
+  if(!ok) b.classList.add('soon');
   b.onclick=()=>toggleScene(s.id); b.dataset.scene=s.id; $('#sceneOpts').appendChild(b);});
  const ub=document.createElement('button'); ub.id='userBtn'; ub.dataset.scene='U'; ub.title='Grade a still of your own (photo, screenshot or a LogC3 frame grab)';
  ub.onclick=()=>{ if(!userPlate) $('#userFile').click(); else toggleScene('U'); }; $('#sceneOpts').appendChild(ub);
@@ -427,8 +441,8 @@ function buildSide(){
   const d=document.createElement('div'); d.className='axis';
   d.innerHTML=`<h2>${label} <span>${stage}</span></h2><div class="opts"></div><div class="note"></div>`;
   const opts=d.querySelector('.opts');
-  for(const id in table){const b=document.createElement('button'); b.innerHTML=(table[id].short||id)+(table[id].soon?'<i>soon</i>':''); b.title=table[id].name+(table[id].soon?' — coming in a future update':''); b.dataset.k=k; b.dataset.id=id;
-   if(table[id].soon){ b.disabled=true; b.classList.add('soon'); b.dataset.cat='soon'; }
+  for(const id in table){const sn=soonItem(table[id]); const b=document.createElement('button'); b.innerHTML=(table[id].short||id)+(sn?'<i>soon</i>':''); b.title=table[id].name+(sn?' — coming in a future update':''); b.dataset.k=k; b.dataset.id=id;
+   if(sn){ b.disabled=true; b.classList.add('soon'); b.dataset.cat='soon'; }
    b.onclick=()=>{STATE[k]=id; refresh();}; opts.appendChild(b);}
   d.dataset.k=k; side.appendChild(d);
  }
@@ -439,6 +453,7 @@ function refreshSide(){
  const tables=TABLES(), real=STATE.scenes.filter(x=>x!=='U'), cur=Object.fromEntries(AXES.map(k=>[k,STATE[k]]));
  for(const k of ['L','O','H']){ const ax=document.querySelector(`.axis[data-k="${k}"]`); ax.classList.toggle('na',!real.length);
   ax.querySelectorAll('button').forEach(b=>{ if(b.dataset.cat==='soon') return;
+   if(isLive()){ b.classList.remove('soon'); b.disabled=false; b.title=tables[k][b.dataset.id].name+' — rendered live'; return; }
    const miss=real.filter(sid=>!AVAIL.has(plateKey(sid,Object.assign({},cur,{[k]:b.dataset.id}))));
    b.classList.toggle('soon',miss.length>0); b.disabled=miss.length>0&&b.dataset.id!==STATE[k];
    b.title=tables[k][b.dataset.id].name+(miss.length?` — not rendered yet for ${miss.join(', ')} with the current choices; coming in a future update`:''); }); }
@@ -461,6 +476,7 @@ async function refresh(){
   const cap=document.createElement('div'); cap.className='cap'; cap.innerHTML=`<span>${j.cap}</span><span>${j.sid} · ${lookCode(j.look)}${j.look.G&&!gradeIsDefault(j.look.G)?' · +grade':''}</span>`;
   if(j.pin!=null){const x=document.createElement('span');x.className='x';x.textContent='✕';x.onclick=()=>{STATE.pins.splice(j.pin,1);renderPins();refresh();};cap.appendChild(x);}
   v.appendChild(c); v.appendChild(cap); main.appendChild(v); j.canvas=c;
+  if(isLive()&&j.sid!=='U') attachOrbit(c,j.sid,cap);
  }
  window.CURJOBS=jobs;
  for(const j of jobs){ if(tok!==renderToken) return;
@@ -469,6 +485,25 @@ async function refresh(){
  }
  updateScopes(); updatePrompt();
 }
+/* Live 3D: drag to orbit, wheel / pinch to dolly, double-click to reset (the plate framing) */
+function attachOrbit(c,sid,cap){
+ const hint=document.createElement('span'); hint.className='orb'; hint.textContent=LIVE&&LIVE.isMoved(sid)?'moved · double-click to reset':'drag to orbit'; cap.firstChild.after(hint);
+ let d=null; const pts=new Map(); let pinch=0;
+ const go=()=>{ hint.textContent=LIVE.isMoved(sid)?'moved · double-click to reset':'drag to orbit'; rerender(true); };
+ c.addEventListener('pointerdown',e=>{ if(STATE.split.on||!LIVE) return; pts.set(e.pointerId,[e.clientX,e.clientY]); d={x:e.clientX,y:e.clientY}; c.setPointerCapture(e.pointerId); });
+ c.addEventListener('pointermove',e=>{ if(!d||!LIVE||STATE.split.on) return; pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pts.size===2){ const [a,b]=[...pts.values()]; const dist=Math.hypot(a[0]-b[0],a[1]-b[1]); if(pinch) LIVE.orbitBy(sid,0,0,pinch/dist); pinch=dist; go(); return; }
+  const r=c.getBoundingClientRect(); LIVE.orbitBy(sid,-(e.clientX-d.x)/r.width*2.2,(e.clientY-d.y)/r.height*1.2,1); d={x:e.clientX,y:e.clientY}; go(); });
+ const up=e=>{ pts.delete(e.pointerId); if(!pts.size){ d=null; pinch=0; saveState(); } };
+ c.addEventListener('pointerup',up); c.addEventListener('pointercancel',up);
+ c.addEventListener('wheel',e=>{ if(!LIVE||STATE.split.on) return; e.preventDefault(); LIVE.orbitBy(sid,0,0,e.deltaY>0?1.07:1/1.07); go(); },{passive:false});
+ c.addEventListener('dblclick',()=>{ if(!LIVE) return; LIVE.reset(sid); go(); });
+ c.style.touchAction='none'; c.style.cursor='grab';
+}
+function setSource(src){ if(STATE.src===src) return; STATE.src=src;
+ document.querySelectorAll('#srcSeg button').forEach(b=>b.classList.toggle('on',b.dataset.src===src));
+ if(!isLive()){ const T=TABLES(); for(const k of AXES) if(soonItem(T[k][STATE[k]])) STATE[k]=Object.keys(T[k]).find(x=>!T[k][x].soon); STATE.scenes=STATE.scenes.filter(id=>id==='U'||sceneReady(sceneById(id))); if(!STATE.scenes.length) STATE.scenes=[firstReady()]; }
+ buildSide(); refresh(); saveState(); toast(isLive()?'Live 3D: every combination renders in your browser':'Plates: the pre-rendered Cycles frames'); }
 function renderPins(){const el=$('#pins'); el.innerHTML='';
  STATE.pins.forEach((p,i)=>{const c=document.createElement('span');c.className='chip';c.textContent=lookCode(p);c.title='Click to load this look';
   c.onclick=()=>{Object.assign(STATE,p,{G:ensureGradeShape(cloneG(p.G||GRADE0))});syncGradeUI();histTouch();refresh();}; el.appendChild(c);});
@@ -626,7 +661,8 @@ function buildGradeUI(){
  $('#exportLut').onclick=exportLUT;
  $('#splitBtn').onclick=()=>{STATE.split.on=!STATE.split.on; $('#splitBtn').classList.toggle('on',STATE.split.on); refresh();};
  $('#lutIn').value=localStorage.getItem('lukuluku.lutIn')||'709'; $('#lutIn').onchange=e=>{try{localStorage.setItem('lukuluku.lutIn',e.target.value)}catch(_){}};
- $('#shareBtn').onclick=shareLook; $('#aboutBtn').onclick=openAbout; $('#aboutClose').onclick=()=>$('#about').hidden=true;
+ document.querySelectorAll('#srcSeg button').forEach(b=>b.onclick=()=>setSource(b.dataset.src));
+$('#shareBtn').onclick=shareLook; $('#aboutBtn').onclick=openAbout; $('#aboutClose').onclick=()=>$('#about').hidden=true;
  $('#about').onclick=e=>{ if(e.target.id==='about') $('#about').hidden=true; };
  document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
  $('#userFile').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; try{ await setUserImage(f,true); }catch(err){ toast('Could not open that image'); } };
@@ -925,16 +961,16 @@ function updatePrompt(){
 
 /* ============================ persistence, sharing ============================ */
 const LS='lukuluku.v1';
-const firstReady=()=>CAT.scenes.find(s=>s.ready).id;
+const firstReady=()=>CAT.scenes.find(s=>sceneReady(s)).id;
 function gradeDiff(G){ return Object.fromEntries(Object.entries(G).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(GRADE0[k]))); }
-function snapshot(full){ const o={s:STATE.scenes,a:Object.fromEntries(AXES.map(k=>[k,STATE[k]])),G:gradeDiff(STATE.G),cam:Object.fromEntries(Object.entries(STATE.cam).filter(([k,v])=>v))};
+function snapshot(full){ const o={v:STATE.src,s:STATE.scenes,a:Object.fromEntries(AXES.map(k=>[k,STATE[k]])),G:gradeDiff(STATE.G),cam:Object.fromEntries(Object.entries(STATE.cam).filter(([k,v])=>v))};
  if(full){ o.pins=STATE.pins.map(p=>Object.assign({},p,{G:gradeDiff(p.G||GRADE0)})); o.p={st:$('#pStyle').value,r:$('#pRefs').checked}; o.u=userIn; o.m=STATE.mode; } return o; }
 let saveT=0, booted=false;
 function saveState(){ if(!booted) return; clearTimeout(saveT); saveT=setTimeout(()=>{ try{ localStorage.setItem(LS,JSON.stringify(snapshot(true))); }catch(e){} },300); }
 const fullG=d=>ensureGradeShape(Object.assign(cloneG(GRADE0),cloneG(d||{})));
-function applySnapshot(o){ const T=TABLES();
- if(Array.isArray(o.s)){ const sc=o.s.filter(id=>id==='U'?!!userPlate:(sceneById(id)||{}).ready); if(sc.length) STATE.scenes=sc; }
- if(o.a) AXES.forEach(k=>{ if(o.a[k]!=null&&T[k][o.a[k]]&&!T[k][o.a[k]].soon) STATE[k]=o.a[k]; });
+function applySnapshot(o){ const T=TABLES(); if(o.v==='live'||o.v==='plates') STATE.src=o.v;
+ if(Array.isArray(o.s)){ const sc=o.s.filter(id=>id==='U'?!!userPlate:sceneReady(sceneById(id))); if(sc.length) STATE.scenes=sc; }
+ if(o.a) AXES.forEach(k=>{ if(o.a[k]!=null&&T[k][o.a[k]]&&!soonItem(T[k][o.a[k]])) STATE[k]=o.a[k]; });
  if(o.G) STATE.G=fullG(o.G);
  if(o.cam) STATE.cam=Object.assign({named:'',size:'',angle:'',pos:'',frame:'',move:'',custom:'',extra:''},o.cam);
  if(Array.isArray(o.pins)) STATE.pins=o.pins.map(p=>Object.assign({},p,{G:fullG(p.G)}));
@@ -970,14 +1006,14 @@ function openAbout(){
  const n=AVAIL.size, total=CAT.scenes.filter(s=>s.ready).length*Object.keys(CAT.lighting).filter(k=>!CAT.lighting[k].soon).length*Object.keys(CAT.optics).length*Object.keys(CAT.atmosphere).length;
  $('#aboutBody').innerHTML=`<h2>Lukuluku</h2><p style="color:var(--dim);margin-top:0">Film look lab · by DesignPraise Studio</p>
  <p>See how lighting, lenses, atmosphere, glass, filtration, colour science and film medium land on real faces, with deep skin tones front and centre, before you shoot or prompt anything.</p>
- <h3>How it works</h3><ul><li><b>In camera</b> (lighting, optics, atmosphere): rendered for real in Blender, one plate per combination.</li>
+ <h3>How it works</h3><ul><li><b>In camera</b> (lighting, optics, atmosphere): <b>Live 3D</b> renders the scene on your device with the same cast scans, set, lenses and light rigs the Blender plates were made with, so every combination exists and you can drag to move the camera. <b>Plates</b> shows the pre-rendered Cycles frames.</li>
  <li><b>Post</b> (lens character, diffusion, colour science, medium, aspect): simulated live on your device.</li>
  <li>Every look has a code like <code>L1·O1·H0·K0·D0·C0·M0·2.39</code>. Use <b>Share look</b> to send a link that opens it exactly, grade included.</li>
  <li>Add <b>Your frame</b> to try any look on a still of your own. It stays on this device.</li>
  <li>Export a <b>.cube LUT</b> for Resolve or Premiere, or a <b>prompt</b> for Midjourney, Veo, Runway or Kling.</li>
  <li>Keys: 1–8 pick an axis, ← → step through it, P pins, Ctrl/⌘+Z undoes.</li></ul>
  <h3>Coming in future updates</h3><ul>${(CAT.roadmap||[]).map(r=>`<li>${r}</li>`).join('')}</ul>
- <p style="color:var(--dim);font-size:12px">Options marked <i style="font-style:normal;color:var(--accent)">soon</i> or dashed are waiting on these renders. ${n} of ${total} catalog plates are rendered so far.</p>
+ <p style="color:var(--dim);font-size:12px">${isLive()?'Live 3D covers every option. In Plates mode, options':'Options'} marked <i style="font-style:normal;color:var(--accent)">soon</i> or dashed are waiting on renders: ${n} of ${total} catalog plates are rendered so far.</p>
  <div id="offlineBox"></div>
  <h3>Companion</h3><p>For the theory behind these choices (colour psychology, palettes, auteurs), see <a href="https://designpraiseeric.github.io/chroma-encyclopedia/" target="_blank" rel="noopener">Colored Lens</a>.</p>
  <h3>Credits</h3><p style="font-size:12px;color:var(--dim)">${CAT.credits||''}</p>`;
@@ -1008,9 +1044,11 @@ document.addEventListener('click',e=>{ const a=e.target.closest&&e.target.closes
  if(saved) applySnapshot(saved);
  const h=decodeURIComponent(location.hash.slice(1));
  if(h.startsWith('look=')){ try{ const o=JSON.parse(b64u.dec(h.slice(5))); o.G=o.G||{}; o.cam=o.cam||{}; STATE.cam={named:'',size:'',angle:'',pos:'',frame:'',move:'',custom:'',extra:''}; applySnapshot(o); STATE.G=fullG(o.G); toast('Opened a shared look'); }catch(e){ toast('That look link is damaged'); } }
- else { const p=h.split('/'); if(p.length===AXES.length+1){ const sc=p[0].split('+').filter(x=>(sceneById(x)||{}).ready); if(sc.length) STATE.scenes=sc; AXES.forEach((k,i)=>{ if(p[i+1]&&TABLES()[k][p[i+1]]) STATE[k]=p[i+1]; }); } }
+ else { const p=h.split('/'); if(p.length===AXES.length+1){ const sc=p[0].split('+').filter(x=>sceneReady(sceneById(x))); if(sc.length) STATE.scenes=sc; AXES.forEach((k,i)=>{ if(p[i+1]&&TABLES()[k][p[i+1]]) STATE[k]=p[i+1]; }); } }
  if(location.hash) try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
  const map={'#cSize':'size','#cAngle':'angle','#cPos':'pos','#cFrame':'frame','#cMove':'move'}; for(const id in map) $(id).value=STATE.cam[map[id]]||''; $('#cNamed').value=STATE.cam.named||''; $('#cCustom').value=STATE.cam.custom||'';
+ document.querySelectorAll('#srcSeg button').forEach(b=>b.classList.toggle('on',b.dataset.src===STATE.src));
+ buildSide();
  syncGradeUI(); histInit(); renderPins(); setTab('look'); booted=true; refresh();
 })();
 </script>

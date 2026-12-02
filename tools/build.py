@@ -21,7 +21,7 @@ for dp,_,fs in os.walk(W):
     for f in fs:
         rel=os.path.relpath(os.path.join(dp,f),W).replace(os.sep,'/')
         if rel=='sw.js': continue
-        (heavy if rel.startswith(('plates/','luts/')) and rel not in ('plates/index.json','luts/luts.json') else files).append(rel)
+        (heavy if rel.startswith(('plates/','luts/','cast/')) and rel not in ('plates/index.json','luts/luts.json') else files).append(rel)
 def digest(lst):
     hs=hashlib.sha1()
     for f in sorted(lst): hs.update(f.encode()); hs.update(open(os.path.join(W,f),'rb').read())
@@ -31,7 +31,7 @@ open(f'{W}/sw.js','w').write(f'''const SHELL="lukuluku-shell-{shell}",MEDIA="luk
 self.addEventListener("install",e=>{{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))}});
 self.addEventListener("activate",e=>{{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==SHELL&&k!==MEDIA).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))}});
 self.addEventListener("fetch",e=>{{const u=new URL(e.request.url);if(e.request.method!=="GET"||u.origin!==location.origin)return;
- const media=/\\/(plates|luts)\\/[^/]+(\\/[^/]+)?\\.(webp|bin)$/.test(u.pathname);
+ const media=/\\/(plates|luts|cast)\\/[^/]+(\\/[^/]+)?\\.(webp|bin|glb)$/.test(u.pathname);
  e.respondWith(caches.match(e.request,{{ignoreSearch:true}}).then(r=>r||fetch(e.request).then(res=>{{if(media&&res.ok){{const c=res.clone();caches.open(MEDIA).then(x=>x.put(e.request,c))}}return res}}).catch(()=>new Response("",{{status:404}}))))}});
 ''')
 open(f'{W}/.nojekyll','w').close()

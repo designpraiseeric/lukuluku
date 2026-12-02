@@ -7,7 +7,9 @@ See how lighting, lenses, atmosphere, glass, filtration, colour science and film
 - **Android APK:** see [Releases](../../releases). Download the latest `.apk` on the phone and open it. Every plate is built in, so it works fully offline.
 
 ## What it does
-- **In camera** (lighting × optics × atmosphere): rendered in Blender as one plate per combination, five scenes so far.
+- **In camera** (lighting × optics × atmosphere), two sources:
+  - **Live 3D** (default): the scene is rendered on the device in WebGL with the same cast scans, set, optics distances and light rigs as the Blender catalog (`catalog_rig.py`, ported in `src/stage/live.js`). Every combination exists, including Butterfly, Golden hour, Overcast, Noon sun and the S5 daylight street; drag to orbit the camera, scroll or pinch to dolly, double-click to reset. Haze is single-scattering from every light; skin uses a wrapped, red-shifted diffuse as a subsurface approximation.
+  - **Plates**: the Cycles renders, one plate per combination, five scenes so far.
 - **Post** (lens character, diffusion, 17 colour-science LUTs, 11 film/video media, 11 aspect ratios): simulated live in WebGL 2.
 - **Grade:** exposure, highlights, shadows, whites, blacks, white balance and more; primary and log colour wheels; curves and hue curves; look-strength controls; undo/redo; waveform and vectorscope; before/after; pinned comparisons.
 - **Your frame:** grade a still of your own (normal photo or a LogC3 grab). It stays on the device.
@@ -32,7 +34,8 @@ The options shown as **soon** (dashed) are waiting on renders. See [`render/REND
 - `src/index.html`: the app (one file). `src/catalog.js`: every axis, recipe, reference and the roadmap.
 - `src/plates/<scene>/*.webp`: LogC3-encoded plates. `src/plates/index.json` is generated and tells the app which plates exist.
 - `src/luts/*.bin`: 33³ colour-science LUTs (uint16), with sizes in `luts.json`.
-- `src/stage/`: Stage, the live 3D mode (ES modules: `engine.js`, `post.js`, `characters.js`, `sets.js`, `shots.js`, `exports.js`, `app.js`).
+- `src/stage/`: Stage, the live 3D blocking mode (ES modules: `engine.js`, `post.js`, `characters.js`, `sets.js`, `shots.js`, `exports.js`, `app.js`), and `live.js`, the live renderer for the look lab.
+- `src/cast/*.glb`: the cast scans and the two sets, exported from the catalog `.blend` (textures 2048 px, the S1 head scan decimated to 30%).
 - `tools/build.py`: builds `www/` (manifest, icons, service worker). `tools/icons.py`: app icons. `tools/encode_plates.py`: EXR renders → plates. `tools/render_queue.py`: lists missing plates.
 - `render/`: Blender render driver and queue.
 - `.github/workflows/`: deploys `www/` to GitHub Pages and builds the Android APK on every push to `main`.
