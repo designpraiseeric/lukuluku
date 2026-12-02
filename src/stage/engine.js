@@ -4,7 +4,7 @@ import { CATALOG as CAT } from './catalog.js';
 import { Post, lutTexture } from './post.js';
 import { buildPerson, applyPose, lookAtPoint, defaultPerson } from './characters.js';
 import { attachReal, detachReal } from './real.js';
-import { buildObject, KIT } from './sets.js';
+import { buildObject, KIT, setBuildNight } from './sets.js';
 
 export const OPTICS = { O5: { f: 14, N: 4, fisheye: .32 }, O2: { f: 24, N: 8 }, O1: { f: 40, N: 2.8 }, O7: { f: 50, N: 2, bokeh: 'hex' }, O4: { f: 50, N: 2.8, bokeh: 'oval', ana: 1 }, O6: { f: 85, N: 1.4 }, O3: { f: 135, N: 2.8 } };
 const SENSOR_W = 24.89;
@@ -64,6 +64,7 @@ export class Engine {
     this.applyLook(); this.applyCam();
   }
   addEnt(d, person) {
+    if (!person) setBuildNight(this.doc?.env?.sky === 'night' || this.doc?.env?.sky === 'dusk');
     const g = person ? buildPerson(d) : buildObject(d);
     if (person) { g.position.set(d.pos[0], d.y || 0, d.pos[1]); g.rotation.y = (d.rotY || 0) * D2R; }
     g.userData.id = d.id; g.userData.isPerson = person; g.traverse(o => o.userData.owner = d.id);
@@ -93,11 +94,38 @@ export class Engine {
     // nearest person to the centre of frame
     let best = null, bs = 1e9; for (const q of this.doc.people) { const h = this.headPos(q); if (!h) continue; const v = h.clone().project(this.shotCam); if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) continue; const s = Math.hypot(v.x, v.y * .7) + h.distanceTo(this.shotCam.position) * .05; if (s < bs) { bs = s; best = q; } } return best; }
 
+  /* ---------- outdoor: sky dome, long camera range, wide sun shadows ---------- */
+  outdoorRange(env) {
+    const big = !!env.span;
+    for (const c of [this.shotCam, this.editCam]) { const near = big ? .1 : .05, far = big ? 4000 : (c === this.shotCam ? 200 : 300); if (c.near !== near || c.far !== far) { c.near = near; c.far = far; c.updateProjectionMatrix(); } }
+    const sc = this.sun.shadow.camera, r = big ? env.span : 9; sc.left = sc.bottom = -r; sc.right = sc.top = r; sc.far = big ? env.span * 4 : 60; sc.updateProjectionMatrix();
+    this.sun.shadow.mapSize.set(big ? 4096 : 2048, big ? 4096 : 2048); if (this.sun.shadow.map && this.sun.shadow.map.width !== this.sun.shadow.mapSize.x) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    this.sun.shadow.bias = big ? -.0008 : -.0004; this.sun.shadow.normalBias = big ? .04 : 0;
+    if (!this.skyDome) {
+      const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, gnd: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() } },
+        vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position = p.xyww; }`,
+        fragmentShader: `uniform vec3 zen,hor,gnd,sunDir,sunCol; varying vec3 vD; void main(){ vec3 d = normalize(vD); float y = d.y;
+          vec3 c = y > 0. ? mix(hor, zen, pow(clamp(y,0.,1.), .45)) : mix(hor, gnd, clamp(-y*6.,0.,1.));
+          float s = max(dot(d, normalize(sunDir)), 0.); c += sunCol * (pow(s, 900.) * 40. + pow(s, 12.) * .35);
+          gl_FragColor = vec4(c, 1.); }` });
+      this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 16), m); this.skyDome.frustumCulled = false; this.skyDome.renderOrder = -1; this.skyDome.userData.noPick = true; this.skyDome.userData.horizon = new THREE.Color(); this.scene.add(this.skyDome);
+    }
+    const SK = { day: ['#4f7fc0', '#cfdcea', '#6f6a5c'], golden: ['#5f7aa8', '#f2b47a', '#5a4a3c'], dusk: ['#1c2244', '#d98a6a', '#2a2420'], night: ['#020309', '#0e1424', '#050505'] }[env.sky];
+    this.skyOn = big && !!SK; this.skyDome.visible = this.skyOn;
+    if (this.skyDome.visible) { const u = this.skyDome.material.uniforms, k = env.sky === 'night' ? 1 : env.sky === 'dusk' ? .6 : 1.2;
+      u.zen.value.set(SK[0]).convertSRGBToLinear().multiplyScalar(k); u.hor.value.set(SK[1]).convertSRGBToLinear().multiplyScalar(k); u.gnd.value.set(SK[2]).convertSRGBToLinear().multiplyScalar(k);
+      this.skyDome.userData.horizon.copy(u.hor.value);
+      if (env.sun && env.sky !== 'night') { u.sunDir.value.fromArray(env.sun.dir).normalize(); u.sunCol.value.set(env.sun.color).convertSRGBToLinear().multiplyScalar(env.sky === 'golden' ? .8 : .5); } else u.sunCol.value.setRGB(0, 0, 0);
+      this.scene.background = null; }
+  }
+  skyFollow(cam) { if (this.skyDome && this.skyDome.visible) this.skyDome.position.copy(cam.position); }
+
   /* ---------- look: lighting rigs, practicals, haze ---------- */
   async applyLook() {
     const L = this.doc.look, env = this.doc.env || {}; this.applyCam();
-    const sky = { night: '#04060b', day: '#8fa9c8', golden: '#b8a08c', studio: '#0a0a0a' }[env.sky] || '#000';
+    const sky = { night: '#04060b', day: '#8fa9c8', golden: '#b8a08c', dusk: '#3a3550', studio: '#0a0a0a' }[env.sky] || '#000';
     this.scene.background = new THREE.Color(sky).convertSRGBToLinear().multiplyScalar(env.sky === 'night' || env.sky === 'studio' ? 1 : .55);
+    this.outdoorRange(env);
     for (const s of this.rig) { s.intensity = 0; s.visible = false; } this.sun.intensity = 0; this.point.intensity = 0; this.hemi.intensity = env.ambient || 0;
     this.hemi.color.set(env.sky === 'night' ? '#4a5a7a' : '#cfd8e6'); this.hemi.groundColor.set('#3a3028');
     // subject frame: focus person or target
@@ -105,7 +133,7 @@ export class Engine {
     const camP = L.rigFrom ? new THREE.Vector3().fromArray(L.rigFrom) : this.shotCam.position.clone(); const toCam = camP.clone().sub(S); toCam.y = 0; if (toCam.lengthSq() < 1e-4) toCam.set(0, 0, 1); toCam.normalize();
     const place = (az, el, dist) => { const d = toCam.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), az * D2R); return S.clone().addScaledVector(d, dist * Math.cos(el * D2R)).add(new THREE.Vector3(0, dist * Math.sin(el * D2R), 0)); };
     const spot = (i, az, el, E, col, pen = .5, ang = .35, dist = 2.2, shadowR = 3) => { const s = this.rig[i]; s.position.copy(place(az, el, dist)); s.target.position.copy(S).add(new THREE.Vector3(0, -.15, 0)); s.intensity = E * dist * dist; s.color.set(col); s.penumbra = pen; s.angle = ang; s.shadow.radius = shadowR; s.visible = true; return s; };
-    const sunAt = (az, el, E, col) => { this.sun.position.copy(place(az, el, 25)); this.sun.target.position.copy(S); this.sun.intensity = E; this.sun.color.set(col); };
+    const sunD = env.span ? Math.max(25, env.span * 1.6) : 25; const sunAt = (az, el, E, col) => { this.sun.position.copy(place(az, el, sunD)); this.sun.target.position.copy(S); this.sun.intensity = E; this.sun.color.set(col); };
     let prac = 1, hazeTint = '#8a8278';
     switch (L.L) {
       case 'LX': prac = 1; this.hemi.intensity = Math.max(this.hemi.intensity, .02); break;
@@ -126,7 +154,7 @@ export class Engine {
       case 'L14': sunAt(35, 78, 16, '#fff6e8'); this.hemi.intensity = .6; this.hemi.color.set('#a9c4e6'); this.hemi.groundColor.set('#a89070'); prac = .2; hazeTint = '#c8c0b0'; break;
     }
     this.rig[0].castShadow = L.L !== 'L5';
-    if (env.sun && !['L12', 'L13', 'L14'].includes(L.L)) { const d = new THREE.Vector3().fromArray(env.sun.dir).normalize(); this.sun.position.copy(S).addScaledVector(d, 25); this.sun.target.position.copy(S); this.sun.intensity = env.sun.I; this.sun.color.set(env.sun.color); }
+    if (env.sun && !['L12', 'L13', 'L14'].includes(L.L)) { const d = new THREE.Vector3().fromArray(env.sun.dir).normalize(); this.sun.position.copy(S).addScaledVector(d, sunD); this.sun.target.position.copy(S); this.sun.intensity = env.sun.I; this.sun.color.set(env.sun.color); }
     if (this.sun.intensity > 0) { this.sun.shadow.camera.updateProjectionMatrix(); }
     this.pracLevel = prac;
     // practicals
@@ -143,6 +171,7 @@ export class Engine {
     // haze
     const roomy = this.doc.env?.sky === 'night' && this.doc.preset === 'busstop' ? .035 : .07;
     this.scene.fog = haze ? new THREE.FogExp2(new THREE.Color(hazeTint).convertSRGBToLinear().multiplyScalar(.6), roomy) : null;
+    if (!haze && env.aerial && this.skyDome) this.scene.fog = new THREE.FogExp2(this.skyDome.userData.horizon.clone().multiplyScalar(.9), .0022 * env.aerial);
     if (haze && this.sun.intensity > 0) { const s = new THREE.SpotLight(this.sun.color, 0); s.position.copy(S).addScaledVector(this.sun.position.clone().sub(S).normalize(), 6); s.target.position.copy(S).add(new THREE.Vector3(0, -1, 0)); this.addShaft(s, .03, 1.2); }
     // colour science LUT
     if (this.lutId !== L.C) { this.lut = await lutTexture(L.C); this.lutId = L.C; }
@@ -179,7 +208,7 @@ export class Engine {
   renderFrame(cam, W, H, out, vp, opts = {}) {
     this.ensureRT(W, H); const R = this.R; this.wildWalls(cam);
     this.shotCam.layers.enableAll();
-    R.setRenderTarget(this.rt); R.render(this.scene, cam);
+    this.skyFollow(cam); R.setRenderTarget(this.rt); R.render(this.scene, cam);
     const O = OPTICS[this.doc.cam.O || this.doc.look.O] || OPTICS.O1, u = this.dofM.uniforms, isShot = cam === this.shotCam && !opts.noDof;
     const zf = this.focusDistance(); const fmm = O.f;
     u.tex.value = this.rt.texture; u.dep.value = this.rt.depthTexture; u.near.value = cam.near; u.far.value = cam.far; u.zf.value = zf;
@@ -237,7 +266,7 @@ export class Engine {
   /* ---------- passes for export ---------- */
   readTarget(rt, W, H) { const buf = new Uint8Array(W * H * 4); this.R.readRenderTargetPixels(rt, 0, 0, W, H, buf); const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d'); const img = ctx.createImageData(W, H);
     for (let y = 0; y < H; y++) img.data.set(buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); ctx.putImageData(img, 0, 0); return cv; }
-  hideFx(v) { this.shafts.visible = this.glows.visible = v; }
+  hideFx(v) { this.shafts.visible = this.glows.visible = v; if (this.skyDome) this.skyDome.visible = v && !!this.skyOn; }
   rigLights() {   // the current look's built-in rig as plain data, to turn into editable lights
     const out = [];
     for (const s of this.rig) if (s.visible && s.intensity > 0) out.push({ pos: s.position.toArray(), aim: s.target.position.toArray(), color: '#' + s.color.getHexString(), I: s.intensity, beam: s.angle * 2 / D2R, soft: s.penumbra, shadow: s.castShadow });
@@ -274,7 +303,7 @@ export class Engine {
     this.applyCam(); const cam = this.shotCam; const box = new THREE.Box3(); for (const p of this.doc.people) { const g = this.ents.get(p.id); if (g) box.expandByObject(g); }
     let far = 0; const corners = []; const all = new THREE.Box3(); for (const g of this.ents.values()) all.expandByObject(g);
     for (const x of [all.min.x, all.max.x]) for (const y of [all.min.y, all.max.y]) for (const z of [all.min.z, all.max.z]) corners.push(new THREE.Vector3(x, y, z));
-    for (const c of corners) far = Math.max(far, -c.applyMatrix4(cam.matrixWorldInverse).z); far = Math.min(far, 60);
+    for (const c of corners) far = Math.max(far, -c.applyMatrix4(cam.matrixWorldInverse).z); far = Math.min(far, this.doc.env?.span ? 1500 : 60);
     const m = new THREE.ShaderMaterial({ uniforms: { n: { value: .3 }, f: { value: Math.max(far, 3) } }, vertexShader: `#include <common>
 #include <skinning_pars_vertex>
 varying float vz; void main(){

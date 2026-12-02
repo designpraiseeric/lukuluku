@@ -1,5 +1,6 @@
 /* Lukuluku Stage — set blocking kit and preset sets. Everything is plain JSON so it saves, undoes and exports. */
 import * as THREE from './three.bundle.js';
+import { OUTDOOR_KIT, buildOutdoor, outdoorPresets } from './outdoor.js';
 
 export const KIT = {
   slab: { label: 'Slab / block', size: [1, 1, 1], color: '#8a8580' },
@@ -40,6 +41,8 @@ export const KIT = {
   bounce: { label: 'Bounce board', size: [1.0, 1.0, .03], color: '#f4f4f0', film: 1, light: { kind: 'spot', color: '#ffffff', I: 5, K: 5000, beam: 150, soft: 1 } },
   hmi: { label: 'HMI (sun through window)', size: [.5, .5, .6], color: '#2a2a2c', film: 1, light: { kind: 'spot', color: '#ffffff', I: 220, K: 5600, beam: 22, soft: .15 } },
 };
+Object.assign(KIT, OUTDOOR_KIT);
+let BUILD_NIGHT = false; export const setBuildNight = (v) => { BUILD_NIGHT = !!v; };
 export const isLight = (t) => !!(KIT[t] && KIT[t].light);
 export const GELS = { none: ['No gel', '#ffffff'], cto: ['Full CTO', '#ffb46b'], hcto: ['½ CTO', '#ffd1a1'], ctb: ['Full CTB', '#9fbfff'], hctb: ['½ CTB', '#c6d8ff'],
   green: ['Plus green', '#c8ffb0'], magenta: ['Minus green (magenta)', '#ffb6e6'], red: ['Red', '#ff4a3a'], blue: ['Blue', '#3a6aff'], amber: ['Amber', '#ffb03a'], teal: ['Teal', '#3ae0d0'], purple: ['Purple', '#a050ff'] };
@@ -112,6 +115,7 @@ export function buildObject(o) {
     const face = B(g, w * .92, h * .92, .004, emissive('#ffffff', 0), 0, hy, d / 2 + .003); face.castShadow = false; g.userData.glow = face; g.userData.fixtureMeshes.push(face);
     g.userData.lightPos = [0, hy, d / 2 + .02];
   }
+  else if (OUTDOOR_KIT[T]) buildOutdoor(T, g, o, { B, Cy, std, emissive, night: BUILD_NIGHT });
   // practical light
   const L = KIT[T].light;
   if (L) {
@@ -246,3 +250,5 @@ export const PRESETS = {
     cam: { frame: ['Person A', 'Person B'], size: 'MWS', O: 'O1', az: 0 }, look: { L: 'L7', H: 'H0', C: 'C0', A: '1.85' },
   },
 };
+
+Object.assign(PRESETS, outdoorPresets(O));
