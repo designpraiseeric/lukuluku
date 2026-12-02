@@ -280,7 +280,9 @@ export async function attachReal(root) {
     const axis = new THREE.Vector3().crossVectors(dir, palm).normalize();
     fingers.push({ b, finger: m[1], k: +m[2] - 1, side: m[3] === 'l' ? 'L' : 'R', axis });
   }
-  const parentR = (b) => b.parent && b.parent.isBone ? R.get(b.parent) : inv.clone().multiply(b.parent.getWorldQuaternion(new THREE.Quaternion()));
+  // a top bone's non-bone parent, in the model's own frame: fixed here, before the model joins the character, so turning the character turns the body
+  const P0 = new Map(); for (const b of bones) if (!(b.parent && b.parent.isBone)) P0.set(b, inv.clone().multiply(b.parent.getWorldQuaternion(new THREE.Quaternion())));
+  const parentR = (b) => b.parent && b.parent.isBone ? R.get(b.parent) : P0.get(b);
   const pelvis = byName.pelvis;
   const pelvisRest = pelvis.position.clone(), pelvisH = pelvis.getWorldPosition(new THREE.Vector3()).y - model.getWorldPosition(new THREE.Vector3()).y;
   if (root.userData.real) root.remove(root.userData.real.model);
@@ -308,7 +310,7 @@ export function syncReal(root) {
   S.model.updateMatrixWorld(true);
   const par = S.pelvis.parent; _m.copy(par.matrixWorld).invert();
   const restW = S.pelvisRest.clone().applyMatrix4(par.matrixWorld);
-  const offW = _p.clone().applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
+  const offW = _p.clone().multiplyScalar(root.getWorldScale(new THREE.Vector3()).y).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
   S.pelvis.position.copy(restW.add(offW).applyMatrix4(_m));
 }
 

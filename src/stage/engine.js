@@ -66,7 +66,7 @@ export class Engine {
   addEnt(d, person) {
     if (!person) setBuildNight(this.doc?.env?.sky === 'night' || this.doc?.env?.sky === 'dusk');
     const g = person ? buildPerson(d) : buildObject(d);
-    if (person) { g.position.set(d.pos[0], d.y || 0, d.pos[1]); g.rotation.y = (d.rotY || 0) * D2R; }
+    if (person) { g.position.set(d.pos[0], d.y || 0, d.pos[1]); g.rotation.y = (d.rotY || 0) * D2R; g.scale.setScalar(d.scale || 1); }
     g.userData.id = d.id; g.userData.isPerson = person; g.traverse(o => o.userData.owner = d.id);
     if (person && this.doc.realPeople !== false) { this.pendingReal = (this.pendingReal || 0) + 1; attachReal(g).then(ok => { if (ok) { this.dirty = true; if (this.selected === d.id) this.select(d.id); } }).catch(e => console.warn('realistic person', e)).finally(() => { this.pendingReal--; this.onReal && this.onReal(this.pendingReal); }); }
     this.scene.add(g); this.ents.set(d.id, g); return g;

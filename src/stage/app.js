@@ -56,14 +56,21 @@ orbitShot.addEventListener('change', () => { doc.cam.pos = engine.shotCam.positi
 orbitShot.addEventListener('end', () => commit());
 function syncOrbit() { engine.applyCam(); orbitShot.target.fromArray(doc.cam.target); orbitShot.update(); }
 tc.addEventListener('dragging-changed', e => { orbitEdit.enabled = !e.value; if (!e.value) finishTransform(); });
+const yawOf = (q) => { const y = 2 * Math.atan2(q.y, q.w); return Math.atan2(Math.sin(y), Math.cos(y)); };   // turn about the vertical, safe past ±90° (Euler angles flip there)
+const isYawOnly = (q) => Math.abs(q.x) < 1e-4 && Math.abs(q.z) < 1e-4;
 tc.addEventListener('objectChange', () => { const id = engine.selected, d = engine.find(id), g = engine.ents.get(id); if (!d || !g) return;
-  if (d.age) { d.pos = [g.position.x, g.position.z]; d.y = Math.max(0, g.position.y); d.rotY = g.rotation.y / D2R; }
-  else { d.pos = [g.position.x, g.position.y, g.position.z]; d.rotY = g.rotation.y; }
+  if (d.age) { d.pos = [g.position.x, g.position.z]; d.y = Math.max(0, g.position.y);
+    if (tc.getMode() === 'rotate') { const a = yawOf(g.quaternion); g.rotation.set(0, a, 0); d.rotY = +(a / D2R).toFixed(2); }
+    if (tc.getMode() === 'scale') { const prev = d.scale || 1, c = [g.scale.x, g.scale.y, g.scale.z]; let k = c.reduce((m, v) => Math.abs(v - prev) > Math.abs(m - prev) ? v : m, prev);   // whichever handle moved
+      k = Math.min(2.5, Math.max(.3, k)); g.scale.setScalar(k); d.scale = +k.toFixed(3); if (Math.abs(d.scale - 1) < .005) delete d.scale; } }
+  else { d.pos = [g.position.x, g.position.y, g.position.z];
+    if (isYawOnly(g.quaternion)) { const a = yawOf(g.quaternion); g.rotation.set(0, a, 0); d.rotY = a; delete d.rot; }
+    else { g.rotation.setFromQuaternion(g.quaternion, 'YXZ'); d.rotY = g.rotation.y; d.rot = [g.rotation.x, g.rotation.y, g.rotation.z]; } }
   engine.selBox.update(); });
 function finishTransform() { const id = engine.selected, d = engine.find(id), g = engine.ents.get(id); if (!d || !g) return;
   if (!d.age && (Math.abs(g.scale.x - 1) > 1e-3 || Math.abs(g.scale.y - 1) > 1e-3 || Math.abs(g.scale.z - 1) > 1e-3)) { d.size = d.size.map((v, i) => +(v * [g.scale.x, g.scale.y, g.scale.z][i]).toFixed(3)); engine.rebuild(id); attachGizmo(); }
   engine.applyLook(); commit(); renderInspector(); }
-function attachGizmo() { const e = engine.selected && engine.ents.get(engine.selected); if (engine.view === 'stage' && e) { tc.attach(e); tc.enabled = true; const isP = engine.find(engine.selected)?.age; if (isP && tc.getMode() === 'scale') tc.setMode('translate'); tc.showY = !isP || tc.getMode() !== 'translate' ? true : true; if (isP && tc.getMode() === 'rotate') { tc.showX = tc.showZ = false; tc.showY = true; } else { tc.showX = tc.showZ = tc.showY = true; } } else { tc.detach(); tc.enabled = false; } }
+function attachGizmo() { const e = engine.selected && engine.ents.get(engine.selected); if (engine.view === 'stage' && e) { tc.attach(e); tc.enabled = true; const isP = engine.find(engine.selected)?.age; tc.showY = !isP || tc.getMode() !== 'translate' ? true : true; if (isP && tc.getMode() === 'rotate') { tc.showX = tc.showZ = false; tc.showY = true; } else { tc.showX = tc.showZ = tc.showY = true; } } else { tc.detach(); tc.enabled = false; } }
 
 /* click-to-select (not drag) */
 let down = null; cv.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
@@ -139,6 +146,7 @@ function renderInspector() {
       ${row('Right hand', `<select data-f="hand" data-side="R">${opt(Object.entries(HANDS), (d.poseEdit && d.poseEdit.hands && d.poseEdit.hands.R) || 'relaxed')}</select>`)}
       ${row('Looks at', `<select data-f="lookAt">${opt([['none', 'Their own direction'], ['camera', 'Into the lens'], ...others], d.lookAt)}</select>`)}
       ${row('Turn', `<input type="range" min="-180" max="180" step="1" data-f="rotY" value="${Math.round(((d.rotY + 540) % 360) - 180)}" aria-label="Turn">`)}
+      ${row('Size', `<input type="range" min="30" max="250" step="1" data-f="scale" value="${Math.round((d.scale || 1) * 100)}" aria-label="Size"> <span class="code">${Math.round((d.scale || 1) * 100)}%</span>`)}
       ${row('Raise', `<input type="range" min="0" max="1.2" step=".01" data-f="y" value="${d.y || 0}" aria-label="Height above floor">`)}
       ${row('Action note', `<input type="text" data-f="note" value="${esc(d.note)}" placeholder="e.g. holding a letter, tearful">`)}
     </div><div class="sec"><h2>Who they are</h2>
@@ -195,10 +203,11 @@ $('#p-insp').addEventListener('input', e => { const t = e.target;
   if (d.age) {
     if (f === 'rotY') { d.rotY = +t.value; g.rotation.y = d.rotY * D2R; return; }
     if (f === 'y') { d.y = +t.value; g.position.y = d.y; return; }
+    if (f === 'scale') { const k = +t.value / 100; if (Math.abs(k - 1) < .005) delete d.scale; else d.scale = k; g.scale.setScalar(k); engine.selBox.update(); const sp = t.parentElement.querySelector('.code'); if (sp) sp.textContent = t.value + '%'; return; }
     if (f === 'name') { const old = d.name; d.name = t.value; for (const p of doc.people) if (p.lookAt === old) p.lookAt = d.name; if (doc.cam.focus === old) doc.cam.focus = d.name; renderLists(); return; }
     if (f === 'note') { d.note = t.value; return; }
   } else {
-    if (f === 'rotDeg') { d.rotY = +t.value * D2R; g.rotation.y = d.rotY; return; }
+    if (f === 'rotDeg') { d.rotY = +t.value * D2R; if (d.rot) d.rot[1] = d.rotY; g.rotation.y = d.rotY; return; }
     if (f === 'pos.1') { d.pos[1] = +t.value; g.position.y = d.pos[1]; return; }
     if (f === 'label') { d.label = t.value; renderLists(); return; }
     if (f.startsWith('size.')) { const v = +t.value; if (v > 0) { d.size[+f.slice(5)] = v; engine.rebuild(d.id); attachGizmo(); } return; }
@@ -451,5 +460,5 @@ if (window.LUKULUKU_REPO) { const b = $('#backLab'); if (b) b.hidden = false;
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('../sw.js', { scope: '../' }).then(r => r.addEventListener('updatefound', () => { const n = r.installing; n && n.addEventListener('statechange', () => { if (n.state === 'installed' && navigator.serviceWorker.controller) toast('Update ready: reopen Lukuluku to use it'); }); })).catch(() => { }); }
 (async () => { if (!window.claude?.use) return; downloads = await window.claude.use('downloads'); sample = await window.claude.use('sample'); $('#saveProj').hidden = !canSave(); renderAll(); })();
 lookPanel = initLookPanel({ el: $('#p-grade'), vp: $('#cv').parentElement, engine, getDoc: () => doc, commit, toast });
-if (FIXEDQ) window.__lk = { engine, pose, doc: () => doc, select, renderInspector };
+if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector }; window.__tc = tc; }
 }
