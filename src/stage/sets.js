@@ -20,16 +20,46 @@ export const KIT = {
   bus: { label: 'Danfo bus', size: [1.9, 2.1, 4.8], color: '#e3b21b' },
   tree: { label: 'Tree / plant', size: [1.6, 3.2, 1.6], color: '#2f5a2a' },
   stall: { label: 'Market stall', size: [2.4, 2.3, 1.4], color: '#2a5fa8' },
-  lamp: { label: 'Table lamp', size: [.35, .6, .35], color: '#e8dcc0', light: { kind: 'point', color: '#ffc98a', I: 1.2 } },
-  floorlamp: { label: 'Floor lamp', size: [.45, 1.7, .45], color: '#e8dcc0', light: { kind: 'point', color: '#ffc98a', I: 2.5 } },
+  lamp: { label: 'Table lamp', size: [.35, .6, .35], color: '#e8dcc0', light: { kind: 'point', color: '#ffc98a', I: 1.2, K: 2700 } },
+  bedside: { label: 'Bedside lamp', size: [.28, .45, .28], color: '#efe4cc', light: { kind: 'point', color: '#ffc98a', I: .8, K: 2700 } },
+  phone: { label: 'Phone screen', size: [.075, .15, .01], color: '#cfe0ff', light: { kind: 'point', color: '#cfe0ff', I: .12, K: 6500 } },
+  fire: { label: 'Fire / brazier', size: [.5, .4, .5], color: '#3a2a20', light: { kind: 'point', color: '#ff8a2a', I: 6, K: 1900, flicker: 'fire' } },
+  floorlamp: { label: 'Floor lamp', size: [.45, 1.7, .45], color: '#e8dcc0', light: { kind: 'point', color: '#ffc98a', I: 2.5, K: 2700 } },
   bulb: { label: 'Hanging bulb', size: [.12, .5, .12], color: '#fff1d6', light: { kind: 'point', color: '#ffd29a', I: 4 } },
   tube: { label: 'Fluorescent tube', size: [1.2, .06, .12], color: '#eaf4ea', light: { kind: 'rect', color: '#e6f5e4', I: 8 } },
   streetlight: { label: 'Streetlight', size: [.3, 5.5, 1.2], color: '#555', light: { kind: 'spot', color: '#ffb35c', I: 120 } },
   neon: { label: 'Neon sign', size: [1.2, .4, .06], color: '#ff3aa8', light: { kind: 'rect', color: '#ff3aa8', I: 10 } },
   tv: { label: 'TV / screen', size: [1.1, .65, .08], color: '#7fb2ff', light: { kind: 'rect', color: '#8fb6ff', I: 4 } },
-  candle: { label: 'Candle', size: [.06, .25, .06], color: '#f2e6c8', light: { kind: 'point', color: '#ff9a3a', I: .5 } },
+  candle: { label: 'Candle', size: [.06, .25, .06], color: '#f2e6c8', light: { kind: 'point', color: '#ff9a3a', I: .5, K: 1850, flicker: 'candle' } },
   windowlight: { label: 'Window light (sun/sky)', size: [1.6, 1.4, .05], color: '#dfe9ff', light: { kind: 'spotsun', color: '#fff2dc', I: 300 } },
+  // film lights: off-camera sources, hidden from the shot camera by default
+  ledpanel: { label: 'LED panel', size: [.6, .6, .06], color: '#202022', film: 1, light: { kind: 'spot', color: '#ffffff', I: 18, K: 5600, beam: 110, soft: .5 } },
+  fresnel: { label: 'Fresnel', size: [.3, .3, .35], color: '#1c1c1e', film: 1, light: { kind: 'spot', color: '#ffffff', I: 40, K: 3200, beam: 30, soft: .25 } },
+  softbox: { label: 'Softbox', size: [.9, .9, .5], color: '#f2f2f2', film: 1, light: { kind: 'spot', color: '#ffffff', I: 22, K: 5600, beam: 120, soft: 1 } },
+  tubelight: { label: 'Tube light (RGB)', size: [1.2, .05, .05], color: '#ececec', film: 1, light: { kind: 'point', color: '#ffffff', I: 3, K: 5600 } },
+  bounce: { label: 'Bounce board', size: [1.0, 1.0, .03], color: '#f4f4f0', film: 1, light: { kind: 'spot', color: '#ffffff', I: 5, K: 5000, beam: 150, soft: 1 } },
+  hmi: { label: 'HMI (sun through window)', size: [.5, .5, .6], color: '#2a2a2c', film: 1, light: { kind: 'spot', color: '#ffffff', I: 220, K: 5600, beam: 22, soft: .15 } },
 };
+export const isLight = (t) => !!(KIT[t] && KIT[t].light);
+export const GELS = { none: ['No gel', '#ffffff'], cto: ['Full CTO', '#ffb46b'], hcto: ['½ CTO', '#ffd1a1'], ctb: ['Full CTB', '#9fbfff'], hctb: ['½ CTB', '#c6d8ff'],
+  green: ['Plus green', '#c8ffb0'], magenta: ['Minus green (magenta)', '#ffb6e6'], red: ['Red', '#ff4a3a'], blue: ['Blue', '#3a6aff'], amber: ['Amber', '#ffb03a'], teal: ['Teal', '#3ae0d0'], purple: ['Purple', '#a050ff'] };
+export function kelvinRGB(K) {   // black-body approximation (Tanner Helland), returns a THREE.Color in sRGB
+  const t = K / 100; let r, g, b;
+  if (t <= 66) { r = 255; g = 99.47 * Math.log(t) - 161.12; b = t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04; }
+  else { r = 329.7 * Math.pow(t - 60, -.1332); g = 288.12 * Math.pow(t - 60, -.0755); b = 255; }
+  const c = (v) => Math.min(255, Math.max(0, v)) / 255; return new THREE.Color().setRGB(c(r), c(g), c(b), THREE.SRGBColorSpace);
+}
+export function lightState(o) {   // what a light object is doing, with defaults (old projects used I: 0 to mean 'off')
+  const L = KIT[o.type].light; if (!L) return null;
+  return { on: o.on ?? (o.I !== 0), stops: o.stops || 0, K: o.kelvin ?? L.K ?? null, gel: o.gel || 'none', soft: o.soft ?? L.soft ?? .5, beam: o.beam ?? L.beam ?? 60,
+    shadow: o.shadow ?? (L.kind !== 'point' || !!KIT[o.type].film), fixture: o.fixture ?? !KIT[o.type].film, flicker: o.flicker ?? L.flicker ?? 'none', base: (o.I && o.I > 0 ? o.I : L.I), film: !!KIT[o.type].film };
+}
+export function lightColor(o) {
+  const S = lightState(o), L = KIT[o.type].light;
+  const c = o.lightColor ? new THREE.Color(o.lightColor) : S.K ? kelvinRGB(S.K) : new THREE.Color(L.color);
+  if (S.gel !== 'none' && GELS[S.gel]) c.multiply(new THREE.Color(GELS[S.gel][1]));
+  return c;
+}
 
 const std = (c, r = .85, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
 function B(g, w, h, d, m, x, y, z) { const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); me.position.set(x, y, z); me.castShadow = me.receiveShadow = true; g.add(me); return me; }
@@ -72,16 +102,28 @@ export function buildObject(o) {
   else if (T === 'tv') { B(g, w + .04, h + .04, d, std('#111', .3), 0, (o.hang ?? .95), 0); const b = B(g, w, h, .01, emissive(o.color, 0), 0, o.hang ?? .95, d / 2 + .006); b.castShadow = false; g.userData.glow = b; g.userData.lightPos = [0, o.hang ?? .95, .2]; }
   else if (T === 'candle') { Cy(g, w / 2, w / 2, h, std(o.color, .7), 0, h / 2, 0); const f = new THREE.Mesh(new THREE.SphereGeometry(.012, 8, 6), emissive('#ff9a3a', 0)); f.scale.y = 2; f.position.set(0, h + .03, 0); g.add(f); g.userData.glow = f; g.userData.lightPos = [0, h + .04, 0]; }
   else if (T === 'windowlight') { const b = B(g, w, h, d, emissive(o.color, 0), 0, o.hang ?? 1.55, 0); b.castShadow = false; b.receiveShadow = false; g.userData.glow = b; g.userData.lightPos = [0, o.hang ?? 1.55, 0]; }
+  else if (T === 'bedside') { Cy(g, .05, .07, .03, std('#5a4630', .5), 0, .015, 0); Cy(g, .012, .012, h * .55, std('#5a4630', .5), 0, h * .3, 0); const sh = Cy(g, w * .3, w * .48, h * .38, new THREE.MeshStandardMaterial({ color: o.color, emissive: '#ffcf8f', emissiveIntensity: 0, roughness: .9, side: THREE.DoubleSide }), 0, h * .78, 0); g.userData.glow = sh; g.userData.lightPos = [0, h * .74, 0]; }
+  else if (T === 'phone') { B(g, w, h, d, std('#111', .3), 0, o.hang ?? .9, 0); const b = B(g, w * .9, h * .92, .002, emissive(o.color, 0), 0, o.hang ?? .9, d / 2 + .001); b.castShadow = false; g.userData.glow = b; g.userData.lightPos = [0, o.hang ?? .9, .05]; }
+  else if (T === 'fire') { Cy(g, w * .5, w * .45, h * .5, std('#2a2a2a', .6, .4), 0, h * .25, 0); const f = new THREE.Mesh(new THREE.ConeGeometry(w * .3, h * .9, 10), emissive('#ff8a2a', 0)); f.position.set(0, h * .9, 0); g.add(f); g.userData.glow = f; g.userData.lightPos = [0, h * 1.0, 0]; }
+  else if (KIT[T] && KIT[T].film) {   // stand + head, the head aimed along +Z
+    const hy = o.hang ?? 1.9; g.userData.fixtureMeshes = [];
+    if (T !== 'bounce') { g.userData.fixtureMeshes.push(Cy(g, .015, .015, hy, std('#111', .5, .6), 0, hy / 2, 0)); for (let k = 0; k < 3; k++) { const leg = Cy(g, .01, .01, .5, std('#111', .5, .6), Math.sin(k * 2.09) * .2, .2, Math.cos(k * 2.09) * .2); leg.rotation.set(Math.cos(k * 2.09) * .5, 0, -Math.sin(k * 2.09) * .5); g.userData.fixtureMeshes.push(leg); } }
+    const head = B(g, w, h, d, std(o.color, .6), 0, hy, 0); g.userData.fixtureMeshes.push(head);
+    const face = B(g, w * .92, h * .92, .004, emissive('#ffffff', 0), 0, hy, d / 2 + .003); face.castShadow = false; g.userData.glow = face; g.userData.fixtureMeshes.push(face);
+    g.userData.lightPos = [0, hy, d / 2 + .02];
+  }
   // practical light
   const L = KIT[T].light;
   if (L) {
-    const I = o.I ?? L.I, col = o.lightColor || L.color; let light;
-    if (L.kind === 'point') { light = new THREE.PointLight(col, I, 0, 2); light.castShadow = !!o.shadow; light.shadow.mapSize.set(512, 512); light.shadow.bias = -.002; }
-    else if (L.kind === 'rect') { light = new THREE.PointLight(col, I * .3, 0, 2); light.castShadow = false; }
-    else if (L.kind === 'spot') { light = new THREE.SpotLight(col, I, 0, .75, .6, 2); light.castShadow = true; light.shadow.mapSize.set(1024, 1024); light.shadow.bias = -.0004; light.target.position.set(0, 0, d - .1); g.add(light.target); }
-    else if (L.kind === 'spotsun') { light = new THREE.SpotLight(col, I, 0, .35, .3, 2); light.castShadow = true; light.shadow.mapSize.set(1024, 1024); light.shadow.bias = -.0004; light.position.set(0, 2.6, -3.2); light.target.position.set(0, 0, 2.5); g.add(light.target); }
+    const S = lightState(o), col = lightColor(o), I = S.base * Math.pow(2, S.stops); let light;
+    if (L.kind === 'point') { light = new THREE.PointLight(col, I, 0, 2); light.castShadow = S.shadow; light.shadow.mapSize.set(512, 512); light.shadow.bias = -.002; light.shadow.radius = 2 + S.soft * 6; }
+    else if (L.kind === 'rect') { light = new THREE.PointLight(col, I * .3, 0, 2); light.castShadow = !!o.shadow; }
+    else if (L.kind === 'spot') { light = new THREE.SpotLight(col, I, 0, Math.min(1.5, (S.beam / 2) * Math.PI / 180), Math.min(1, .15 + S.soft * .85), 2); light.castShadow = S.shadow; light.shadow.mapSize.set(1024, 1024); light.shadow.bias = -.0004; light.shadow.radius = 2 + S.soft * 8;
+      light.target.position.set(0, (g.userData.lightPos || [0, h, 0])[1] + (KIT[T].film ? -.35 : -h), (KIT[T].film ? 3 : d - .1)); g.add(light.target); }
+    else if (L.kind === 'spotsun') { light = new THREE.SpotLight(col, I, 0, .35, .3, 2); light.castShadow = S.shadow; light.shadow.mapSize.set(1024, 1024); light.shadow.bias = -.0004; light.position.set(0, 2.6, -3.2); light.target.position.set(0, 0, 2.5); g.add(light.target); }
     if (L.kind !== 'spotsun') light.position.fromArray(g.userData.lightPos || [0, h, 0]);
-    light.userData.base = I; light.userData.kind = L.kind; g.add(light); g.userData.practical = light; g.userData.glowColor = new THREE.Color(col);
+    light.userData.base = S.on ? I : 0; light.userData.kind = L.kind; light.userData.film = S.film; light.userData.flicker = S.flicker; light.userData.on = S.on;
+    g.add(light); g.userData.practical = light; g.userData.glowColor = col.clone(); g.userData.fixtureVisible = S.fixture;
   }
   g.position.fromArray(o.pos); g.rotation.y = o.rotY || 0;
   return g;

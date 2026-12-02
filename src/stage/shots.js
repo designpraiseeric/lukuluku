@@ -3,6 +3,7 @@ import * as THREE from './three.bundle.js';
 import { CATALOG as CAT } from './catalog.js';
 import { describe, POSES, poseWord } from './characters.js';
 import { OPTICS } from './engine.js';
+import { KIT, isLight, lightState, GELS } from './sets.js';
 import { PRESETS } from './sets.js';
 
 const D2R = Math.PI / 180;
@@ -56,9 +57,34 @@ export function analyse(engine) {
     angle = a > 65 ? 'overhead, looking straight down' : a > 28 ? 'high angle looking down' : a > 9 ? 'slightly high angle' : a < -28 ? 'very low angle looking up' : a < -9 ? 'low angle looking up' : 'eye-level'; }
   if (doc.cam.roll) angle += `, Dutch tilt ${Math.abs(doc.cam.roll)}°`;
   // notable set pieces in frame
-  const props = []; for (const o of doc.objects) { if (['floor', 'wall', 'doorwall', 'windowwall', 'slab', 'column'].includes(o.type) && !/rug|cross|picture|kiosk|umbrella|dispenser|cabinet|pulpit|platform|bench|dashboard|steering/i.test(o.label || '')) continue;
+  const props = []; for (const o of doc.objects) { if (isLight(o.type)) continue; if (['floor', 'wall', 'doorwall', 'windowwall', 'slab', 'column'].includes(o.type) && !/rug|cross|picture|kiosk|umbrella|dispenser|cabinet|pulpit|platform|bench|dashboard|steering/i.test(o.label || '')) continue;
     const e = engine.ents.get(o.id); if (!e) continue; const b = new THREE.Box3().setFromObject(e).getCenter(new THREE.Vector3()).project(cam); if (b.z < 1 && Math.abs(b.x) < 1 && Math.abs(b.y) < 1) props.push((o.label || o.type).toLowerCase()); }
-  return { shotSize, code, angle, main, people: vis, offscreen: people.filter(q => !q.visible).map(q => q.p.name), props: [...new Set(props)].slice(0, 8), focus: fp?.name };
+  return { shotSize, code, angle, main, people: vis, offscreen: people.filter(q => !q.visible).map(q => q.p.name), props: [...new Set(props)].slice(0, 8), focus: fp?.name, lights: lightWords(engine, cam) };
+}
+/* every light in words: practicals in frame (on or switched off), off-screen practicals that still light the scene, film lights by direction and quality */
+function kWord(K) { return !K ? '' : K < 2300 ? 'deep amber' : K < 3300 ? 'warm tungsten' : K < 4500 ? 'warm-neutral' : K < 6200 ? 'daylight' : 'cool blue'; }
+export function lightWords(engine, cam) {
+  const out = []; const doc = engine.doc; const T = new THREE.Vector3().fromArray(doc.cam.target);
+  const fwd = new THREE.Vector3(); cam.getWorldDirection(fwd); const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+  for (const o of doc.objects) {
+    if (!isLight(o.type)) continue; const S = lightState(o), g = engine.ents.get(o.id); if (!g) continue;
+    const lab = (o.label || KIT[o.type].label).replace(/ \(off\)$/, ''); const name = /^[A-Z]{2}/.test(lab) ? lab : lab[0].toLowerCase() + lab.slice(1);
+    const col = [kWord(S.K), S.gel !== 'none' ? GELS[S.gel][0].replace(/^(Full|Plus|Minus|Red|Blue|Amber|Teal|Purple)/, m => m.toLowerCase()) + ' gel' : ''].filter(Boolean).join(', ');
+    const wp = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); const pr = wp.clone().project(cam);
+    const inFrame = pr.z < 1 && Math.abs(pr.x) < 1 && Math.abs(pr.y) < 1;
+    if (!S.film) {
+      if (inFrame) out.push(S.on ? `a ${name}, switched on${col ? ' (' + col + ')' : ''}${S.flicker !== 'none' ? ', flickering' : ''}` : `a ${name}, switched off`);
+      else if (S.on) out.push(`${col ? col + ' ' : ''}light spilling in from an off-screen ${name}`);
+      continue;
+    }
+    if (!S.on) continue;
+    const d = wp.clone().sub(T); const len = d.length() || 1; d.divideScalar(len);
+    const side = d.dot(right), front = -d.dot(fwd), up = d.y;
+    const dir = front < -.35 ? (Math.abs(side) > .3 ? `behind and to camera ${side > 0 ? 'right' : 'left'} (rim light)` : 'behind the subject (backlight)') : Math.abs(side) < .25 ? 'from beside the camera (frontal)' : `from camera ${side > 0 ? 'right' : 'left'}`;
+    const h = up > .55 ? ', high' : up < -.15 ? ', from below' : '';
+    out.push(`${S.soft > .6 ? 'soft' : S.soft < .3 ? 'hard' : 'medium-soft'} ${col || 'white'} ${o.type === 'bounce' ? 'bounce fill' : name.replace(/ \(.*\)/, '')} ${dir}${h}${S.fixture && inFrame ? ' (the lamp is visible in frame)' : ''}`);
+  }
+  return out;
 }
 
 function lookWords(look, cam) {
@@ -87,14 +113,14 @@ export function buildPrompt(engine, opts = {}) {
   const camLine = `${cap(A.shotSize)}, ${A.angle} camera`;
   const control = opts.control ? `Use the attached control images: match the composition and scale of the depth map, match every body position to the pose skeletons, and use the ID mask legend (${opts.legend || 'see legend'}) to keep each person where they are. ` : '';
   if (style === 'json') return JSON.stringify(shotJSON(engine, A, W), null, 2);
-  if (style === 'mj') return [`cinematic film still, ${note ? note + ', ' : ''}${A.shotSize}, ${A.angle} camera`, ...A.people.map(q => `${describe(q.p)}, ${q.pose}, ${q.xPos}, ${q.facing}${q.eyeline ? ', ' + q.eyeline : ''}`), `set: ${set}`, W.light, W.lens, W.atmo, W.glass, W.diff, W.col, W.med].filter(Boolean).join(', ') + ` --ar ${arString(doc.look.A)} --style raw`;
-  if (style === 'video') return [`Cinematic live-action shot. ${note ? cap(note) + '. ' : ''}${camLine}. ${focusLine}`, ...lines.map(l => `- ${l}.`), `Set — ${set}.`, A.props.length ? `In frame — ${A.props.join(', ')}.` : '', `Camera — ${W.lens}; held shot with subtle natural movement unless the action says otherwise.`, `Lighting — ${W.light}.`, W.atmo && `Atmosphere — ${W.atmo}.`, W.glass && `Glass — ${W.glass}.`, W.diff && `Filtration — ${W.diff}.`, `Look — ${W.col}.`, `Format — ${W.med}; ${W.ar} aspect ratio.`, control && `Reference — ${control}`, 'Photorealistic, natural skin texture, no text or captions.'].filter(Boolean).join('\n');
-  return [`${control}Cinematic film still. ${note ? cap(note) + '. ' : ''}${camLine}. ${focusLine}`, lines.map(l => cap(l) + '.').join(' '), comp && `Blocking: ${comp}.`, `Set: ${set}${A.props.length ? '; in frame: ' + A.props.join(', ') : ''}.`, `${cap(W.light)}.`, `${cap(W.lens)}.`, W.atmo && `${cap(W.atmo)}.`, W.glass && `${cap(W.glass)}.`, W.diff && `${cap(W.diff)}.`, `${cap(W.col)}.`, `${cap(W.med)}.`, `${W.ar} aspect ratio.`, 'Photorealistic, natural skin texture, true-to-life skin tones.'].filter(Boolean).join(' ');
+  if (style === 'mj') return [`cinematic film still, ${note ? note + ', ' : ''}${A.shotSize}, ${A.angle} camera`, ...A.people.map(q => `${describe(q.p)}, ${q.pose}, ${q.xPos}, ${q.facing}${q.eyeline ? ', ' + q.eyeline : ''}`), `set: ${set}`, ...A.lights, W.light, W.lens, W.atmo, W.glass, W.diff, W.col, W.med].filter(Boolean).join(', ') + ` --ar ${arString(doc.look.A)} --style raw`;
+  if (style === 'video') return [`Cinematic live-action shot. ${note ? cap(note) + '. ' : ''}${camLine}. ${focusLine}`, ...lines.map(l => `- ${l}.`), `Set — ${set}.`, A.props.length ? `In frame — ${A.props.join(', ')}.` : '', `Camera — ${W.lens}; held shot with subtle natural movement unless the action says otherwise.`, `Lighting — ${W.light}.`, A.lights.length && `Lights — ${A.lights.join('; ')}.`, W.atmo && `Atmosphere — ${W.atmo}.`, W.glass && `Glass — ${W.glass}.`, W.diff && `Filtration — ${W.diff}.`, `Look — ${W.col}.`, `Format — ${W.med}; ${W.ar} aspect ratio.`, control && `Reference — ${control}`, 'Photorealistic, natural skin texture, no text or captions.'].filter(Boolean).join('\n');
+  return [`${control}Cinematic film still. ${note ? cap(note) + '. ' : ''}${camLine}. ${focusLine}`, lines.map(l => cap(l) + '.').join(' '), comp && `Blocking: ${comp}.`, `Set: ${set}${A.props.length ? '; in frame: ' + A.props.join(', ') : ''}.`, A.lights.length && `Lights: ${A.lights.join('; ')}.`, `${cap(W.light)}.`, `${cap(W.lens)}.`, W.atmo && `${cap(W.atmo)}.`, W.glass && `${cap(W.glass)}.`, W.diff && `${cap(W.diff)}.`, `${cap(W.col)}.`, `${cap(W.med)}.`, `${W.ar} aspect ratio.`, 'Photorealistic, natural skin texture, true-to-life skin tones.'].filter(Boolean).join(' ');
 }
 
 export function shotJSON(engine, A, W) {
   A = A || analyse(engine); W = W || lookWords(engine.doc.look, engine.doc.cam); const doc = engine.doc, O = OPTICS[doc.cam.O] || OPTICS.O1;
-  return { tool: 'Lukuluku Stage', set: { preset: doc.preset, description: PRESETS[doc.preset]?.desc || doc.setDesc, in_frame: A.props },
+  return { tool: 'Lukuluku Stage', set: { preset: doc.preset, description: PRESETS[doc.preset]?.desc || doc.setDesc, in_frame: A.props, lights: A.lights },
     camera: { shot_size: A.shotSize, angle: A.angle, lens_mm_s35: O.f, stop: doc.cam.N || O.N, position_m: doc.cam.pos.map(v => +v.toFixed(2)), target_m: doc.cam.target.map(v => +v.toFixed(2)), focus_on: A.focus || null, aspect: W.ar, roll_deg: doc.cam.roll || 0 },
     people: A.people.map(q => ({ name: q.p.name, description: describe(q.p), pose: q.pose, frame_position: q.xPos, frame_xy: [+q.x.toFixed(2), +q.y.toFixed(2)], distance_m: +q.dist.toFixed(2), facing: q.facing, eyeline: q.eyeline || null, note: q.p.note || null })),
     offscreen: A.offscreen, look: { code: ['L', 'H', 'C', 'K', 'D', 'M'].map(k => doc.look[k]).concat([doc.cam.O]).join('·'), lighting: W.light, lens: W.lens, atmosphere: W.atmo || null, colour: W.col, medium: W.med }, action: doc.cam.note || null };
