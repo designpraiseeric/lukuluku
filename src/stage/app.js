@@ -2,8 +2,11 @@
 import * as THREE from './three.bundle.js';
 import { CATALOG as CAT } from './catalog.js';
 import { Engine, OPTICS } from './engine.js';
-import { PRESETS, KIT, newObj } from './sets.js';
+import { PRESETS, KIT, newObj, isLight, lightState, GELS, kelvinRGB } from './sets.js';
 import * as CH from './characters.js';
+import { applyPose } from './characters.js';
+import { prefetchAll, syncReal } from './real.js';
+import { PoseEditor, HANDS } from './poseedit.js';
 import { buildPrompt, analyse, coverage, shotJSON, frameCam, FRAMES } from './shots.js';
 import { zip, storyboardPDF, canvasBlob } from './exports.js';
 
@@ -24,7 +27,7 @@ function newDoc(key) {
     cam: { pos: P.cam.pos ? [...P.cam.pos] : [0, 1.5, 3], target: P.cam.target ? [...P.cam.target] : [0, 1.4, 0], O: P.cam.O, N: null, focus: null, focusDist: null, roll: 0, note: '', frameSpec: P.cam.frame ? clone(P.cam) : null },
     look: Object.assign({ L: 'L7', H: 'H0', C: 'C1', K: 'K0', D: 'D0', M: 'M0', A: '2.39', exp: 0 }, P.look), shots: [] };
 }
-function setDoc(d, keepHist) { doc = d; engine.load(doc);
+function setDoc(d, keepHist) { doc = d; engine.load(doc); if (typeof realBtns === "function") realBtns();
   if (doc.cam.frameSpec) { const f = doc.cam.frameSpec; const r = frameCam(engine, f.frame, f.size, f.O, f.az || 0, f.el || 0); if (r) Object.assign(doc.cam, r); doc.cam.frameSpec = null; engine.applyLook(); } syncOrbit(); renderAll(); if (!keepHist) { HIST.u = []; HIST.r = []; HIST.last = JSON.stringify(doc); } histBtns(); }
 
 /* ---------------- history + autosave ---------------- */
@@ -40,6 +43,12 @@ const cv = $('#cv');
 const orbitShot = new THREE.OrbitControls(engine.shotCam, cv); orbitShot.enableDamping = false; orbitShot.zoomSpeed = .6; orbitShot.rotateSpeed = .5; orbitShot.panSpeed = .6; orbitShot.screenSpacePanning = true;
 const orbitEdit = new THREE.OrbitControls(engine.editCam, cv); orbitEdit.enabled = false; orbitEdit.screenSpacePanning = true;
 const tc = new THREE.TransformControls(engine.editCam, cv); tc.setSize(.85); const tcH = tc.getHelper ? tc.getHelper() : tc; engine.helpers.add(tcH); tc.enabled = false;
+const pose = new PoseEditor({ engine, canvas: cv, setOrbit: (on) => { orbitShot.enabled = on && engine.view === 'shot'; orbitEdit.enabled = on && engine.view === 'stage'; tc.enabled = on && engine.view === 'stage' && !pose.on; },
+  onChange: () => { }, onCommit: () => { commit(); hudSoon(); } });
+const USERPOSES = 'lukuluku-stage-poses';
+const userPoses = () => { try { return JSON.parse(localStorage.getItem(USERPOSES) || '{}'); } catch (_) { return {}; } };
+function poseEditStart(id) { tc.detach(); tc.enabled = false; if (!pose.start(id)) return; renderInspector(); toast('Pose: click a dot. Pink rotates, amber moves a hand, foot or the hips'); }
+function poseEditStop() { if (!pose.on) return; pose.stop(); attachGizmo(); renderInspector(); }
 let lookT; const relight = () => { clearTimeout(lookT); lookT = setTimeout(() => engine.applyLook(), 90); };
 orbitShot.addEventListener('change', () => { doc.cam.pos = engine.shotCam.position.toArray(); doc.cam.target = orbitShot.target.toArray(); if (doc.cam.roll) engine.shotCam.rotateZ(doc.cam.roll * D2R); relight(); hudSoon(); });
 orbitShot.addEventListener('end', () => commit());
@@ -59,8 +68,9 @@ let down = null; cv.addEventListener('pointerdown', e => { down = { x: e.clientX
 cv.addEventListener('pointerup', e => { if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null; if (moved > 5 || tc.dragging) return;
   const r = cv.getBoundingClientRect(), dpr = cv.width / r.width, vp = engine.vp; const px = (e.clientX - r.left) * dpr, py = (r.bottom - e.clientY) * dpr;
   const nx = (px - vp.x) / vp.w * 2 - 1, ny = (py - vp.y) / vp.h * 2 - 1; if (Math.abs(nx) > 1 || Math.abs(ny) > 1) return;
+  if (pose.on && pose.pick(nx, ny)) return;
   select(engine.pick(nx, ny)); });
-function select(id) { engine.select(id); attachGizmo(); renderLists(); renderInspector(); if (id) showTab('insp'); }
+function select(id) { if (pose.on && pose.p && pose.p.id !== id) poseEditStop(); engine.select(id); attachGizmo(); renderLists(); renderInspector(); if (id) showTab('insp'); }
 
 /* ---------------- views ---------------- */
 function setView(v) { engine.view = v; $('#vShot').classList.toggle('on', v === 'shot'); $('#vStage').classList.toggle('on', v === 'stage');
@@ -84,10 +94,18 @@ $('#tools').addEventListener('click', e => { const b = e.target.closest('button'
 /* ---------------- lists ---------------- */
 function renderLists() {
   $('#castList').innerHTML = doc.people.map(p => `<div class="it ${engine.selected === p.id ? 'on' : ''}" data-id="${p.id}" tabindex="0"><span class="sw" style="background:${CH.SKIN.find(s => s.id === p.skin)?.hex}"></span>${esc(p.name)}<small>${esc(CH.POSES[p.pose]?.label || '')}</small></div>`).join('') || '<div class="note">No people yet.</div>';
-  $('#setList').innerHTML = doc.objects.map(o => `<div class="it ${engine.selected === o.id ? 'on' : ''}" data-id="${o.id}" tabindex="0"><span class="sw" style="background:${esc(o.color)};border-radius:3px"></span>${esc(o.label || KIT[o.type].label)}${KIT[o.type].light ? '<small>light</small>' : ''}</div>`).join('');
+  const lightRow = o => { const S = lightState(o); return `<div class="it ${engine.selected === o.id ? 'on' : ''}" data-id="${o.id}" tabindex="0"><span class="sw" style="background:${S.on ? '#' + (S.K ? kelvinRGB(S.K).getHexString() : new THREE.Color(KIT[o.type].light.color).getHexString()) : '#2c2c30'};border-radius:50%;box-shadow:${S.on ? '0 0 6px rgba(255,200,120,.7)' : 'none'}"></span>${esc(o.label || KIT[o.type].label)}<small>${S.film ? 'film light · ' : ''}${S.on ? 'on' : 'off'}</small><button class="lt" data-toggle="${o.id}" title="${S.on ? 'Switch off' : 'Switch on'}" aria-label="${S.on ? 'Switch off' : 'Switch on'}">${S.on ? '◉' : '○'}</button></div>`; };
+  $('#lightList').innerHTML = doc.objects.filter(o => isLight(o.type)).map(lightRow).join('') || '<div class="note">No lights yet. Practicals are lamps, screens and candles in the shot; film lights stay off camera.</div>';
+  $('#setList').innerHTML = doc.objects.filter(o => !isLight(o.type)).map(o => `<div class="it ${engine.selected === o.id ? 'on' : ''}" data-id="${o.id}" tabindex="0"><span class="sw" style="background:${esc(o.color)};border-radius:3px"></span>${esc(o.label || KIT[o.type].label)}${KIT[o.type].light ? '<small>light</small>' : ''}</div>`).join('');
 }
-for (const L of ['#castList', '#setList']) { $(L).addEventListener('click', e => { const it = e.target.closest('.it'); if (it) select(it.dataset.id); }); $(L).addEventListener('keydown', e => { if (e.key === 'Enter') { const it = e.target.closest('.it'); if (it) select(it.dataset.id); } }); }
-$('#kitSel').innerHTML = Object.entries(KIT).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
+for (const L of ['#castList', '#setList', '#lightList']) { $(L).addEventListener('click', e => { const tg = e.target.closest('[data-toggle]'); if (tg) { const o = doc.objects.find(x => x.id === tg.dataset.toggle); if (o) { setLight(o, 'on', !lightState(o).on); commit(); if (engine.selected === o.id) renderInspector(); } e.stopPropagation(); return; } const it = e.target.closest('.it'); if (it) select(it.dataset.id); }); $(L).addEventListener('keydown', e => { if (e.key === 'Enter') { const it = e.target.closest('.it'); if (it) select(it.dataset.id); } }); }
+$('#kitSel').innerHTML = Object.entries(KIT).filter(([k]) => !isLight(k)).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
+$('#lightSel').innerHTML = `<optgroup label="Practicals (in the shot)">${Object.entries(KIT).filter(([k, v]) => v.light && !v.film).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</optgroup><optgroup label="Film lights (off camera)">${Object.entries(KIT).filter(([k, v]) => v.film).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</optgroup>`;
+$('#addLight').onclick = () => { const k = $('#lightSel').value; const t = new THREE.Vector3().fromArray(doc.cam.target);
+  let pos = [t.x + .8, 0, t.z - .3], rotY = 0;
+  if (KIT[k].film) { const cam = engine.shotCam.position; const side = new THREE.Vector3().subVectors(cam, t).normalize(); const left = new THREE.Vector3(side.z, 0, -side.x); const p = t.clone().addScaledVector(side, 1.6).addScaledVector(left, 1.4); pos = [p.x, 0, p.z]; rotY = Math.atan2(t.x - p.x, t.z - p.z); }
+  const o = newObj(k, { pos, rotY }); doc.objects.push(o); engine.addEnt(o, false); engine.applyLook(); commit(); renderLists(); select(o.id); };
+const FIXEDQ = /[?&]fixedq/.test(location.search); // for capture: keep the chosen render quality
 const QUICK = [{ sex: 'f', age: 'young', skin: 's2', hair: 'afro', costume: 'ankara_dress', c1: 'orange', c2: 'teal' }, { sex: 'm', age: 'adult', skin: 's3', costume: 'senator', c1: 'navy', c2: 'navy', facial: 'beard' }, { sex: 'f', age: 'elder', skin: 's2', costume: 'buba_iro', headwear: 'gele', c1: 'gold', c2: 'wine' }, { sex: 'm', age: 'child', skin: 's4', costume: 'school', c1: 'white', c2: 'navy' }, { sex: 'f', age: 'teen', skin: 's5', costume: 'hoodie', hair: 'braids', c1: 'lavender', c2: 'black' }, { sex: 'm', age: 'young', skin: 's1', costume: 'tee_jeans', hair: 'locs', c1: 'black', c2: 'denim' }];
 $('#addPerson').onclick = () => { const q = QUICK[doc.people.length % QUICK.length]; const t = new THREE.Vector3().fromArray(doc.cam.target); const p = Object.assign(CH.defaultPerson(q), { id: 'p' + (PID++), pos: [t.x + (Math.random() - .5) * .8, t.z + (Math.random() - .5) * .4], rotY: 0, y: 0 });
   p.name = uniqueName(p.name); const toCam = engine.shotCam.position.clone().sub(t); p.rotY = Math.atan2(toCam.x, toCam.z) / D2R; doc.people.push(p); engine.addEnt(p, true); engine.applyLook(); commit(); renderLists(); select(p.id); };
@@ -112,7 +130,10 @@ function renderInspector() {
     const cur = CH.COSTUMES[d.costume]; const c1 = d.c1 || cur.d[0], c2 = d.c2 || cur.d[1];
     el.innerHTML = `<div class="sec"><h2>Person</h2>
       ${row('Name', `<input type="text" data-f="name" value="${esc(d.name)}">`)}
-      ${row('Pose', `<select data-f="pose">${opt(Object.entries(CH.POSES).map(([k, v]) => [k, v.label]), d.pose)}</select>`)}
+      ${row('Pose', `<select data-f="pose">${opt(Object.entries(CH.POSES).map(([k, v]) => [k, v.label]), d.poseEdit && d.poseEdit.label ? '' : d.pose)}${Object.keys(userPoses()).length ? `<optgroup label="My poses">${Object.entries(userPoses()).map(([k, v]) => `<option value="user:${esc(k)}"${d.poseEdit && d.poseEdit.label === v.label ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</optgroup>` : ''}</select>`)}
+      <div class="btns" style="margin:4px 0 8px"><button data-pa="edit" class="${pose.on && pose.p && pose.p.id === d.id ? 'on' : ''}" title="Rotate joints and drag hands, feet and hips">${pose.on && pose.p && pose.p.id === d.id ? 'Done posing' : 'Edit pose'}</button><button data-pa="mirror" title="Swap left and right">Mirror</button><button data-pa="reset" title="Back to the preset">Reset</button><button data-pa="save" title="Keep this pose in My poses">Save pose…</button></div>
+      ${row('Left hand', `<select data-f="hand" data-side="L">${opt(Object.entries(HANDS), (d.poseEdit && d.poseEdit.hands && d.poseEdit.hands.L) || 'relaxed')}</select>`)}
+      ${row('Right hand', `<select data-f="hand" data-side="R">${opt(Object.entries(HANDS), (d.poseEdit && d.poseEdit.hands && d.poseEdit.hands.R) || 'relaxed')}</select>`)}
       ${row('Looks at', `<select data-f="lookAt">${opt([['none', 'Their own direction'], ['camera', 'Into the lens'], ...others], d.lookAt)}</select>`)}
       ${row('Turn', `<input type="range" min="-180" max="180" step="1" data-f="rotY" value="${Math.round(((d.rotY + 540) % 360) - 180)}" aria-label="Turn">`)}
       ${row('Raise', `<input type="range" min="0" max="1.2" step=".01" data-f="y" value="${d.y || 0}" aria-label="Height above floor">`)}
@@ -142,13 +163,30 @@ function renderInspector() {
       ${row('Raise (m)', `<input type="number" step=".05" data-f="pos.1" value="${(+d.pos[1]).toFixed(2)}">`)}
       ${row('Turn', `<input type="range" min="-180" max="180" step="1" data-f="rotDeg" value="${Math.round((d.rotY || 0) / D2R)}">`)}
       ${row('Colour', `<input type="color" data-f="color" value="${esc(d.color)}" style="width:60px;height:34px;padding:2px;background:#101011;border:1px solid var(--line);border-radius:6px">`)}
-      ${k.light ? row('Light level', `<input type="range" min="0" max="${k.light.I * 4}" step="${k.light.I / 20}" data-f="I" value="${d.I ?? k.light.I}">`) + row('Light colour', `<input type="color" data-f="lightColor" value="${esc(d.lightColor || k.light.color)}" style="width:60px;height:34px;padding:2px;background:#101011;border:1px solid var(--line);border-radius:6px">`) : ''}
-    </div><div class="sec btns"><button data-x="dup">Duplicate</button><button data-x="del">Delete</button></div>`;
+    </div>${k.light ? lightSection(d) : ''}<div class="sec btns"><button data-x="dup">Duplicate</button><button data-x="del">Delete</button></div>`;
   }
+}
+const FLICKER = { none: 'Steady', candle: 'Candle', fire: 'Fire', fluoro: 'Failing tube', tv: 'TV / screen' };
+function lightSection(d) {
+  const S = lightState(d), L = KIT[d.type].light, spot = L.kind === 'spot';
+  const kc = S.K ? '#' + kelvinRGB(S.K).getHexString() : (d.lightColor || L.color);
+  return `<div class="sec"><h2>Light <span class="code">${S.on ? 'on' : 'off'}</span></h2>
+      <div class="btns" role="group" aria-label="Light switch" style="margin-bottom:8px"><button data-lt="on" class="${S.on ? 'on' : ''}">On</button><button data-lt="off" class="${S.on ? '' : 'on'}">Off</button></div>
+      ${row('Intensity', `<input type="range" min="-4" max="4" step=".5" data-lf="stops" value="${S.stops}" aria-label="Intensity in stops"> <span class="code">${S.stops > 0 ? '+' : ''}${S.stops} st</span>`)}
+      ${row('Colour temp', `<input type="range" min="1800" max="10000" step="100" data-lf="kelvin" value="${S.K || 5600}" aria-label="Colour temperature"> <span class="code" style="color:${kc}">${S.K ? S.K + ' K' : 'own'}</span>`)}
+      ${row('Gel', `<select data-lf="gel">${opt(Object.entries(GELS).map(([k, v]) => [k, v[0]]), S.gel)}</select>`)}
+      ${row('Softness', `<input type="range" min="0" max="1" step=".05" data-lf="soft" value="${S.soft}" aria-label="Softness">`)}
+      ${spot ? row('Beam', `<input type="range" min="8" max="160" step="2" data-lf="beam" value="${S.beam}" aria-label="Beam angle"> <span class="code">${Math.round(S.beam)}°</span>`) : ''}
+      ${row('Flicker', `<select data-lf="flicker">${opt(Object.entries(FLICKER), S.flicker)}</select>`)}
+      <label class="chk"><input type="checkbox" data-lf="shadow" ${S.shadow ? 'checked' : ''}> Casts shadows</label>
+      <label class="chk"><input type="checkbox" data-lf="fixture" ${S.fixture ? 'checked' : ''}> Fixture visible in the shot</label>
+      <div class="note">${S.film ? 'A film light: it lights the scene but stays out of the shot unless you show the fixture.' : 'A practical: part of the set. Switched off, it stays in the room unlit, and the prompt says so.'}</div></div>`;
 }
 function setSection() { return `<div class="sec"><h2>Set</h2>${row('Preset', `<b>${esc(PRESETS[doc.preset]?.label || 'Custom')}</b>`)}${row('Sky', `<select data-env="sky">${opt([['night', 'Night'], ['day', 'Day'], ['golden', 'Golden hour'], ['studio', 'Studio black']], doc.env.sky)}</select>`)}${row('Ambient', `<input type="range" min="0" max="1.5" step=".01" data-env="ambient" value="${doc.env.ambient || 0}">`)}${row('Set notes', `<input type="text" data-env="desc" value="${esc(doc.setDesc || '')}" placeholder="adds to the set description in prompts">`)}</div>`; }
 function bindSet() {}
+function setLight(d, f, v) { d[f] = v; if (f === 'on') delete d.I; engine.rebuild(d.id); engine.applyLook(); attachGizmo(); renderLists(); }
 $('#p-insp').addEventListener('input', e => { const t = e.target;
+  if (t.dataset.lf && t.type === 'range') { const d = engine.find(engine.selected); if (d) { setLight(d, t.dataset.lf, +t.value); const sp = t.parentElement.querySelector('.code'); if (sp) sp.textContent = t.dataset.lf === 'stops' ? `${+t.value > 0 ? '+' : ''}${t.value} st` : t.dataset.lf === 'kelvin' ? `${t.value} K` : t.dataset.lf === 'beam' ? `${t.value}°` : ''; } return; }
   if (t.dataset.env) { if (t.dataset.env === 'desc') { doc.setDesc = t.value; save(); return; } doc.env[t.dataset.env] = t.type === 'range' ? +t.value : t.value; engine.applyLook(); return; }
   const f = t.dataset.f; if (!f) return; const d = engine.find(engine.selected); if (!d) return; const g = engine.ents.get(d.id);
   if (d.age) {
@@ -165,11 +203,23 @@ $('#p-insp').addEventListener('input', e => { const t = e.target;
     if (f === 'I') { d.I = +t.value; const pl = g.userData.practical; if (pl) { pl.userData.base = d.I; engine.applyLook(); } return; }
   } });
 $('#p-insp').addEventListener('change', e => { const t = e.target, f = t.dataset.f; if (t.dataset.env) { commit(); return; }
+  if (t.dataset.lf) { const d = engine.find(engine.selected); if (d && t.type !== 'range') setLight(d, t.dataset.lf, t.type === 'checkbox' ? t.checked : t.value); commit(); renderInspector(); return; }
   const d = engine.find(engine.selected); if (!d) return;
-  if (d.age && ['pose', 'lookAt', 'age', 'sex', 'build', 'heritage', 'hair', 'headwear', 'facial', 'costume'].includes(f)) { d[f] = t.value; if (f === 'costume') { d.c1 = null; d.c2 = null; } engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); }
+  if (d.age && f === 'pose' && t.value.startsWith('user:')) { const up = userPoses()[t.value.slice(5)]; if (up) { d.pose = up.base; d.poseEdit = JSON.parse(JSON.stringify(up.edit)); d.poseEdit.label = up.label; } }
+  else if (d.age && f === 'pose') { d.pose = t.value; if (d.poseEdit) delete d.poseEdit.label; }
+  if (d.age && f === 'pose') { const g = engine.ents.get(d.id); if (g) { applyPose(g, d.pose); syncReal(g); } if (pose.on) pose.start(d.id); engine.applyLook(); renderLists(); renderInspector(); }
+  else if (d.age && f === 'hand') { d.poseEdit = d.poseEdit || { j: {}, hands: {} }; d.poseEdit.hands = Object.assign(d.poseEdit.hands || {}, { [t.dataset.side]: t.value }); const g = engine.ents.get(d.id); if (g) syncReal(g); }
+  else if (d.age && ['lookAt', 'age', 'sex', 'build', 'heritage', 'hair', 'headwear', 'facial', 'costume'].includes(f)) { d[f] = t.value; if (f === 'costume') { d.c1 = null; d.c2 = null; } engine.rebuild(d.id); if (pose.on) pose.start(d.id); else attachGizmo(); renderLists(); renderInspector(); }
   commit(); });
 $('#p-insp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = engine.find(engine.selected);
   if (b.dataset.sw && d) { d[b.dataset.sw] = b.dataset.v; engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); commit(); }
+  if (b.dataset.pa && d && d.age) {
+    if (b.dataset.pa === 'edit') { if (pose.on) poseEditStop(); else poseEditStart(d.id); return; }
+    if (!pose.on) pose.start(d.id);
+    if (b.dataset.pa === 'mirror') pose.mirror(); if (b.dataset.pa === 'reset') pose.reset();
+    if (b.dataset.pa === 'save') { const label = prompt('Name this pose (it is saved on this device under My poses):', (CH.POSES[d.pose]?.label || 'Pose') + ' – adjusted'); if (label) { const all = userPoses(); const id = 'p' + Date.now().toString(36); all[id] = { label, base: d.pose, edit: { j: d.poseEdit.j, hip: d.poseEdit.hip, hands: d.poseEdit.hands } }; localStorage.setItem(USERPOSES, JSON.stringify(all)); d.poseEdit.label = label; commit(); toast('Saved to My poses'); } }
+    if (b.dataset.pa !== 'edit' && !['mirror', 'reset'].includes(b.dataset.pa)) { } renderInspector(); return; }
+  if (b.dataset.lt && d) { setLight(d, 'on', b.dataset.lt === 'on'); commit(); renderInspector(); return; }
   if (b.dataset.x === 'dup') duplicate(); if (b.dataset.x === 'del') del();
   if (b.dataset.x === 'focus' && d) { const h = engine.headPos(d); doc.cam.target = h.toArray(); doc.cam.focus = d.name; syncOrbit(); engine.applyLook(); renderCam(); commit(); setView('shot'); } });
 
@@ -357,6 +407,15 @@ addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(document.act
   if (k === 'delete' || k === 'backspace') del(); if (k === 'escape') select(null); });
 $('#undo').onclick = undo; $('#redo').onclick = redo;
 $('#quality').onchange = e => { engine.quality = +e.target.value; };
+/* realistic people: one switch for the whole project; the blocking figure shows at once and the body replaces it when its parts arrive */
+function realBtns() { const on = doc.realPeople !== false; $('#pReal').classList.toggle('on', on); $('#pBlock').classList.toggle('on', !on); }
+function setReal(on) { doc.realPeople = on; realBtns(); for (const p of doc.people) engine.rebuild(p.id); commit(); }
+$('#pReal').onclick = () => setReal(true); $('#pBlock').onclick = () => setReal(false);
+engine.onReal = (n) => { const el = $('#realLoad'); el.style.display = n > 0 ? '' : 'none'; el.textContent = n > 0 ? `building ${n} ${n === 1 ? 'person' : 'people'}…` : ''; };
+$('#realAll').onclick = async () => { const b = $('#realAll'); b.disabled = true;
+  try { const n = await prefetchAll((d, t) => { b.textContent = `Saving realistic people… ${Math.round(d / t * 100)}%`; }); b.textContent = `All ${n} files kept for offline use`; } catch (e) { b.textContent = 'Could not download now; try again when online'; b.disabled = false; } };
+const idle = window.requestIdleCallback || ((f) => setTimeout(f, 2500));
+{ const c = navigator.connection; if (!(c && (c.saveData || /2g|3g/.test(c.effectiveType || '') || c.type === 'cellular'))) idle(() => prefetchAll().catch(() => { }), { timeout: 8000 }); }
 $('#preset').innerHTML = Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
 $('#preset').onchange = e => { const k = e.target.value; if (doc.shots.length && !confirmSwap()) { e.target.value = doc.preset; return; } setDoc(newDoc(k)); thumbs.clear(); setView.inited = 0; toast(PRESETS[k].label); };
 function confirmSwap() { return true; }
@@ -373,10 +432,11 @@ if (start) PID = 1 + Math.max(0, ...start.people.map(p => +String(p.id).slice(1)
 const hashPreset = location.hash.slice(1); if (PRESETS[hashPreset]) start = newDoc(hashPreset);
 setDoc(start || newDoc('parlour'));
 let last = performance.now(), acc = 0, frames = 0, slow = 0;
-function frame(now) { requestAnimationFrame(frame); engine.render(now / 1000); frames++; acc += now - last; last = now;
-  if (acc > 800) { const ms = acc / frames; $('#hudR').textContent = `${ms.toFixed(0)} ms · ${engine.vp ? engine.vp.w + '×' + engine.vp.h : ''}`; if (ms > 60 && engine.quality > .45 && ++slow > 3) { engine.quality = engine.quality > .7 ? .66 : .45; $('#quality').value = String(engine.quality); slow = 0; toast('Dropped render quality to keep it smooth'); } acc = frames = 0; placeThirds(); } }
+function frame(now) { requestAnimationFrame(frame); pose.place(); engine.render(now / 1000); frames++; acc += now - last; last = now;
+  if (acc > 800) { const ms = acc / frames; $('#hudR').textContent = `${ms.toFixed(0)} ms · ${engine.vp ? engine.vp.w + '×' + engine.vp.h : ''}`; if (!FIXEDQ && ms > 60 && engine.quality > .45 && ++slow > 3) { engine.quality = engine.quality > .7 ? .66 : .45; $('#quality').value = String(engine.quality); slow = 0; toast('Dropped render quality to keep it smooth'); } acc = frames = 0; placeThirds(); } }
 requestAnimationFrame(frame);
 addEventListener('resize', () => { placeThirds(); });
 if (window.LUKULUKU_REPO) { const b = $('#backLab'); if (b) b.hidden = false; }
 (async () => { if (!window.claude?.use) return; downloads = await window.claude.use('downloads'); sample = await window.claude.use('sample'); $('#saveProj').hidden = !canSave(); renderAll(); })();
+if (FIXEDQ) window.__lk = { engine, pose, doc: () => doc, select, renderInspector };
 }

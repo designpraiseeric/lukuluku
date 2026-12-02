@@ -3,6 +3,7 @@
    headwear and costume clearly enough for a storyboard and for an AI to read, with exact joints
    for pose maps. Faces +Z; character's left is +X. Units: metres. */
 import * as THREE from './three.bundle.js';
+import { syncReal } from './real.js';
 
 /* ---------------- palettes ---------------- */
 export const SKIN = [
@@ -42,24 +43,34 @@ export const HAIR = {
 export const HEADWEAR = {
   none: { label: 'None', word: '' }, gele: { label: 'Gele', word: 'a tall gele head-tie' }, fila: { label: 'Fila cap', word: 'a fila cap' },
   hijab: { label: 'Hijab', word: 'a hijab' }, wrap: { label: 'Headwrap', word: 'a headwrap' }, cap: { label: 'Baseball cap', word: 'a baseball cap' },
-  beret: { label: 'Beret', word: 'a beret' },
+  beret: { label: 'Beret', word: 'a beret' }, fedora: { label: 'Fedora', word: 'a fedora hat' },
 };
 export const FACIAL = { none: { label: 'None', word: '' }, stubble: { label: 'Stubble', word: 'light stubble' }, beard: { label: 'Beard', word: 'a full beard' }, moustache: { label: 'Moustache', word: 'a moustache' }, goatee: { label: 'Goatee', word: 'a goatee' } };
 export const COSTUMES = {
-  tee_jeans: { label: 'T-shirt & jeans', word: (a, b) => `a ${a} t-shirt and ${b} jeans`, top: 'short', bottom: 'trousers', d: ['white', 'denim'] },
-  vest_shorts: { label: 'Vest & shorts', word: (a, b) => `a ${a} singlet and ${b} shorts`, top: 'none', bottom: 'shorts', d: ['white', 'khaki'] },
-  shirt_trousers: { label: 'Shirt & trousers', word: (a, b) => `a ${a} long-sleeved shirt and ${b} trousers`, top: 'long', bottom: 'trousers', d: ['sky blue', 'charcoal'], collar: 1 },
-  suit: { label: 'Suit & tie', word: (a, b) => `a ${a} suit with a ${b} tie`, top: 'long', bottom: 'trousers', d: ['navy', 'red'], jacket: 1, collar: 1 },
-  senator: { label: 'Senator / kaftan', word: (a, b) => `a ${a} senator kaftan with matching trousers`, top: 'long', bottom: 'trousers', d: ['cream', 'cream'], tunic: 'knee' },
-  agbada: { label: 'Agbada', word: (a, b) => `a flowing ${a} agbada over a ${b} kaftan`, top: 'long', bottom: 'trousers', d: ['gold', 'cream'], tunic: 'knee', agbada: 1 },
-  buba_iro: { label: 'Buba & iro', word: (a, b) => `a ${a} buba blouse and a ${b} iro wrapper`, top: 'short', bottom: 'wrapper', d: ['white', 'purple'], pattern2: 1 },
-  ankara_dress: { label: 'Ankara dress', word: (a, b) => `a knee-length ${a} Ankara-print dress`, top: 'short', bottom: 'skirt', d: ['orange', 'teal'], pattern: 1, dress: 1 },
-  abaya: { label: 'Abaya / jalabiya', word: (a) => `a long ${a} abaya`, top: 'long', bottom: 'robe', d: ['black', 'black'] },
-  school: { label: 'School uniform', word: (a, b) => `a ${a} school shirt with ${b} shorts or skirt`, top: 'short', bottom: 'school', d: ['white', 'navy'], collar: 1 },
-  scrubs: { label: 'Medical scrubs', word: (a) => `${a} medical scrubs`, top: 'short', bottom: 'trousers', d: ['teal', 'teal'] },
-  hoodie: { label: 'Hoodie & joggers', word: (a, b) => `a ${a} hoodie and ${b} joggers`, top: 'long', bottom: 'trousers', d: ['grey', 'black'], hood: 1 },
-  clergy: { label: 'Clergy robe', word: (a, b) => `a ${a} clergy robe with a ${b} stole`, top: 'long', bottom: 'robe', d: ['black', 'gold'], stole: 1 },
-  uniform: { label: 'Work uniform', word: (a, b) => `a ${a} work uniform with ${b} trousers`, top: 'long', bottom: 'trousers', d: ['khaki', 'khaki'], collar: 1 },
+  tee_jeans: { label: 'T-shirt & jeans', word: (a, b) => `a ${a} t-shirt and ${b} jeans`, top: 'short', bottom: 'trousers', d: ['white', 'denim'], realM: ['tee', 'jeans', 'shoes_sneaker'], realF: ['tee_f', 'jeans', 'shoes_sneaker'] },
+  vest_shorts: { label: 'Vest & shorts', word: (a, b) => `a ${a} singlet and ${b} shorts`, top: 'none', bottom: 'shorts', d: ['white', 'khaki'], realM: ['singlet', 'shorts'], realF: ['singlet', 'shorts'] },
+  shirt_trousers: { label: 'Shirt & trousers', word: (a, b) => `a ${a} long-sleeved shirt and ${b} trousers`, top: 'long', bottom: 'trousers', d: ['sky blue', 'charcoal'], collar: 1, realM: ['shirt_long', 'trousers', 'shoes_m'], realF: ['shirt_long', 'trousers', 'shoes_flat'] },
+  suit: { label: 'Suit & tie', word: (a, b) => `a ${a} suit with a ${b} tie`, top: 'long', bottom: 'trousers', d: ['navy', 'red'], jacket: 1, collar: 1, oneColour: 1, realM: ['mh_suit', 'shoes_dress'], realF: ['mh_suit', 'shoes_f'] },
+  senator: { label: 'Senator / kaftan', word: (a, b) => `a ${a} senator kaftan with matching trousers`, top: 'long', bottom: 'trousers', d: ['cream', 'cream'], tunic: 'knee', realM: ['senator_top', 'trousers', 'shoes_dress'], realF: ['kaftan_f', 'shoes_flat'] },
+  agbada: { label: 'Agbada', word: (a, b) => `a flowing ${a} agbada over a ${b} kaftan`, top: 'long', bottom: 'trousers', d: ['gold', 'cream'], tunic: 'knee', agbada: 1, realM: ['agbada', 'senator_top', 'sokoto', 'shoes_dress'], realF: ['agbada', 'kaftan_f', 'shoes_flat'] },
+  buba_iro: { label: 'Buba & iro', word: (a, b) => `a ${a} buba blouse and a ${b} iro wrapper`, top: 'short', bottom: 'wrapper', d: ['white', 'purple'], pattern2: 1, realM: ['buba_m', 'sokoto', 'shoes_dress'], realF: ['buba', 'iro', 'shoes_flat'] },
+  ankara_dress: { label: 'Ankara dress', word: (a, b) => `a knee-length ${a} Ankara-print dress`, top: 'short', bottom: 'skirt', d: ['orange', 'teal'], pattern: 1, dress: 1, realM: ['senator_top', 'trousers', 'shoes_dress'], realF: ['ankara_dress', 'shoes_flat'] },
+  abaya: { label: 'Abaya / jalabiya', word: (a) => `a long ${a} abaya`, top: 'long', bottom: 'robe', d: ['black', 'black'], realM: ['jalabiya', 'shoes_dress'], realF: ['abaya', 'shoes_flat'] },
+  school: { label: 'School uniform', word: (a, b) => `a ${a} school shirt with ${b} shorts or skirt`, top: 'short', bottom: 'school', d: ['white', 'navy'], collar: 1, realM: ['shirt_school', 'shorts', 'shoes_m'], realF: ['blouse_school_f', 'school_skirt', 'shoes_m'] },
+  scrubs: { label: 'Medical scrubs', word: (a) => `${a} medical scrubs`, top: 'short', bottom: 'trousers', d: ['teal', 'teal'], realM: ['scrub_top', 'scrub_trousers', 'shoes_sneaker'], realF: ['scrub_top', 'scrub_trousers', 'shoes_sneaker'] },
+  hoodie: { label: 'Hoodie & joggers', word: (a, b) => `a ${a} hoodie and ${b} joggers`, top: 'long', bottom: 'trousers', d: ['grey', 'black'], hood: 1, realM: ['hoodie', 'joggers', 'shoes_sneaker'], realF: ['hoodie', 'joggers', 'shoes_sneaker'] },
+  clergy: { label: 'Clergy robe', word: (a, b) => `a ${a} clergy robe with a ${b} stole`, top: 'long', bottom: 'robe', d: ['black', 'gold'], stole: 1, realM: ['cassock', 'shoes_dress'], realF: ['cassock', 'shoes_flat'] },
+  uniform: { label: 'Work uniform', word: (a, b) => `a ${a} work uniform with ${b} trousers`, top: 'long', bottom: 'trousers', d: ['khaki', 'khaki'], collar: 1, realM: ['shirt_long', 'trousers', 'shoes_m'], realF: ['shirt_long', 'trousers', 'shoes_m'] },
+  ankara_gown: { label: 'Ankara gown (long)', word: (a, b) => `a floor-length ${a} and ${b} Ankara gown`, top: 'short', bottom: 'robe', d: ['emerald', 'gold'], pattern: 1, dress: 1, realM: ['senator_top', 'trousers', 'shoes_dress'], realF: ['ankara_gown', 'shoes_flat'] },
+  kaftan: { label: 'Long kaftan (bubu)', word: (a, b) => `a long flowing ${a} kaftan`, top: 'long', bottom: 'robe', d: ['wine', 'gold'], pattern: 1, realM: ['jalabiya', 'shoes_dress'], realF: ['kaftan_f', 'shoes_flat'] },
+  wrapper_buba: { label: 'Buba & wrapper (men)', word: (a, b) => `a ${a} buba shirt with a ${b} wrapper tied at the waist`, top: 'short', bottom: 'wrapper', d: ['white', 'maroon'], pattern2: 1, realM: ['buba_m', 'wrapper_m', 'shoes_dress'], realF: ['buba', 'iro', 'shoes_flat'] },
+  jacket_jeans: { label: 'Jacket & jeans', word: (a, b) => `a ${a} jacket over a shirt, with ${b} jeans`, top: 'long', bottom: 'trousers', d: ['charcoal', 'denim'], jacket: 1, realM: ['mh_jacket_jeans', 'shoes_m'], realF: ['mh_jacket_jeans', 'shoes_f'] },
+  denim_shirt: { label: 'Denim shirt & jeans', word: (a, b) => `a ${a} denim shirt and ${b} jeans`, top: 'long', bottom: 'trousers', d: ['denim', 'denim'], collar: 1, realM: ['mh_denimshirt_jeans', 'shoes_m'], realF: ['mh_denimshirt_jeans', 'shoes_f'] },
+  striped_shirt: { label: 'Striped shirt & jeans', word: (a, b) => `a ${a} striped shirt and ${b} jeans`, top: 'long', bottom: 'trousers', d: ['wine', 'denim'], collar: 1, realM: ['mh_stripeshirt_jeans', 'shoes_m'], realF: ['mh_stripeshirt_jeans', 'shoes_f'] },
+  office_skirt: { label: 'Blouse & pencil skirt', word: (a, b) => `a ${a} blouse and a ${b} pencil skirt`, top: 'long', bottom: 'skirt', d: ['white', 'charcoal'], collar: 1, realM: ['shirt_long', 'trousers', 'shoes_dress'], realF: ['mh_blouse_skirt', 'shoes_f'] },
+  overalls: { label: 'Overalls', word: (a, b) => `${b} work overalls over a ${a} t-shirt`, top: 'short', bottom: 'trousers', d: ['white', 'royal blue'], realM: ['mh_overalls', 'shoes_m'], realF: ['mh_overalls', 'shoes_m'] },
+  shirt_skirt: { label: 'Shirt & skirt', word: (a, b) => `a ${a} shirt and a knee-length ${b} skirt`, top: 'long', bottom: 'skirt', d: ['sky blue', 'navy'], collar: 1, realM: ['shirt_long', 'trousers', 'shoes_m'], realF: ['shirt_long', 'school_skirt', 'shoes_flat'] },
+  jalabiya: { label: 'Jalabiya / long robe', word: (a) => `a long ${a} jalabiya`, top: 'long', bottom: 'robe', d: ['white', 'white'], realM: ['jalabiya', 'shoes_dress'], realF: ['abaya', 'shoes_flat'] },
 };
 
 /* ---------------- poses (degrees; X flex forward is negative for arms/thighs) ---------------- */
@@ -73,20 +84,20 @@ export const POSES = {
   sitlean: { label: 'Sitting, leaning forward', word: 'seated, leaning forward with elbows on knees', j: P({ spine: [26, 0, 0], chest: [8, 0, 0], head: [-22, 0, 0], thL: [-88, 0, 6], thR: [-88, 0, -6], shL: [80, 0, 0], shR: [80, 0, 0], uaL: [-45, 0, 0], uaR: [-45, 0, 0], faL: [-70, 0, 0], faR: [-70, 0, 0] }), sit: 1 },
   sitfloor: { label: 'Sitting on the floor', word: 'sitting cross-legged on the floor', j: P({ thL: [-78, -30, 40], thR: [-78, 30, -40], shL: [130, 0, 0], shR: [130, 0, 0], uaL: [-20, 0, 8], uaR: [-20, 0, -8], faL: [-50, 0, 0], faR: [-50, 0, 0] }), floor: 1 },
   kneel: { label: 'Kneeling', word: 'kneeling', j: P({ thL: [-5, 0, 3], thR: [-5, 0, -3], shL: [95, 0, 0], shR: [95, 0, 0], footL: [60, 0, 0], footR: [60, 0, 0], uaL: [-5, 0, 6], uaR: [-5, 0, -6], faL: [-15, 0, 0], faR: [-15, 0, 0] }), kneel: 1 },
-  pray: { label: 'Kneeling in prayer', word: 'kneeling in prayer, hands together', j: P({ thL: [-5, 0, 3], thR: [-5, 0, -3], shL: [95, 0, 0], shR: [95, 0, 0], footL: [60, 0, 0], footR: [60, 0, 0], head: [22, 0, 0], uaL: [-30, 0, -14], uaR: [-30, 0, 14], faL: [-105, 25, 0], faR: [-105, -25, 0] }), kneel: 1 },
+  pray: { label: 'Kneeling in prayer', word: 'kneeling in prayer, hands together', j: P({ thL: [-5, 0, 3], thR: [-5, 0, -3], shL: [95, 0, 0], shR: [95, 0, 0], footL: [60, 0, 0], footR: [60, 0, 0], head: [22, 0, 0], uaL: [-30, 0, -14], uaR: [-30, 0, 14], faL: [-105, -25, 0], faR: [-105, 25, 0] }), kneel: 1 },
   lie: { label: 'Lying on the back', word: 'lying on their back', j: P({ uaL: [0, 0, 10], uaR: [0, 0, -10], faL: [-10, 0, 0], faR: [-10, 0, 0] }), lie: 1 },
-  arms_crossed: { label: 'Arms crossed', word: 'standing with arms crossed', j: P({ uaL: [-18, 0, 12], uaR: [-18, 0, -12], faL: [-100, 78, 0], faR: [-100, -78, 0] }) },
+  arms_crossed: { label: 'Arms crossed', word: 'standing with arms crossed', j: P({ uaL: [-18, 0, 12], uaR: [-18, 0, -12], faL: [-100, -78, 0], faR: [-100, 78, 0] }) },
   hips: { label: 'Hands on hips', word: 'standing with hands on hips', j: P({ uaL: [8, 0, 42], uaR: [8, 0, -42], faL: [-95, -70, 0], faR: [-95, 70, 0] }) },
   point: { label: 'Pointing', word: 'pointing ahead', j: P({ uaR: [-82, 0, -8], faR: [-4, 0, 0], uaL: [0, 0, 6], faL: [-10, 0, 0], chest: [0, -8, 0] }) },
-  phone: { label: 'On the phone', word: 'talking on a phone held to the ear', j: P({ uaR: [-25, 0, -32], faR: [-150, -30, 0], uaL: [0, 0, 6], faL: [-10, 0, 0], head: [0, 0, -6] }), prop: 'phoneEar' },
-  texting: { label: 'Looking at a phone', word: 'looking down at a phone in their hands', j: P({ uaL: [-12, 0, -2], uaR: [-12, 0, 2], faL: [-88, 32, 0], faR: [-88, -32, 0], head: [28, 0, 0] }), prop: 'phoneHand' },
+  phone: { label: 'On the phone', word: 'talking on a phone held to the ear', j: P({ uaR: [-25, 0, -32], faR: [-150, 20, 0], uaL: [0, 0, 6], faL: [-10, 0, 0], head: [0, 0, -6] }), prop: 'phoneEar' },
+  texting: { label: 'Looking at a phone', word: 'looking down at a phone in their hands', j: P({ uaL: [-12, 0, -2], uaR: [-12, 0, 2], faL: [-88, -32, 0], faR: [-88, 32, 0], head: [28, 0, 0] }), prop: 'phoneHand' },
   wave: { label: 'Waving', word: 'waving', j: P({ uaR: [0, 0, -105], faR: [0, 0, -65], uaL: [0, 0, 6], faL: [-10, 0, 0] }) },
   hug: { label: 'Arms open / embrace', word: 'reaching forward with open arms', j: P({ uaL: [-68, 0, 22], uaR: [-68, 0, -22], faL: [-35, 20, 0], faR: [-35, -20, 0] }) },
   worship: { label: 'Hands raised', word: 'with both hands raised', j: P({ uaL: [-20, 0, 150], uaR: [-20, 0, -150], faL: [-15, 0, 0], faR: [-15, 0, 0], head: [-18, 0, 0] }) },
   pockets: { label: 'Hands in pockets', word: 'standing with hands in pockets', j: P({ uaL: [6, 0, 12], uaR: [6, 0, -12], faL: [-28, -20, 0], faR: [-28, 20, 0] }) },
-  think: { label: 'Hand on chin', word: 'thinking, hand on chin', j: P({ uaL: [-20, 0, 10], faL: [-95, 75, 0], uaR: [-30, 0, -10], faR: [-140, -40, 0], head: [6, 0, 0] }) },
-  grief: { label: 'Face in hands', word: 'with their face buried in their hands', j: P({ spine: [16, 0, 0], head: [30, 0, 0], uaL: [-45, 0, -6], uaR: [-45, 0, 6], faL: [-140, 20, 0], faR: [-140, -20, 0] }) },
-  defend: { label: 'Guarded / fists up', word: 'in a guarded stance with fists raised', j: P({ thL: [-12, 0, 4], shL: [14, 0, 0], thR: [8, 0, -6], shR: [14, 0, 0], spine: [6, 0, 0], uaL: [-40, 0, 10], uaR: [-40, 0, -10], faL: [-125, 20, 0], faR: [-125, -20, 0] }), dy: -.02 },
+  think: { label: 'Hand on chin', word: 'thinking, hand on chin', j: P({ uaL: [-20, 0, 10], faL: [-95, -75, 0], uaR: [-30, 0, -10], faR: [-140, 30, 0], head: [6, 0, 0] }) },
+  grief: { label: 'Face in hands', word: 'with their face buried in their hands', j: P({ spine: [16, 0, 0], head: [30, 0, 0], uaL: [-45, 0, -6], uaR: [-45, 0, 6], faL: [-140, -20, 0], faR: [-140, 20, 0] }) },
+  defend: { label: 'Guarded / fists up', word: 'in a guarded stance with fists raised', j: P({ thL: [-12, 0, 4], shL: [14, 0, 0], thR: [8, 0, -6], shR: [14, 0, 0], spine: [6, 0, 0], uaL: [-40, 0, 10], uaR: [-40, 0, -10], faL: [-125, -20, 0], faR: [-125, 20, 0] }), dy: -.02 },
   carry: { label: 'Carrying on the head', word: 'balancing a load on their head with one hand', j: P({ uaR: [-10, 0, -150], faR: [-20, 0, -15], uaL: [0, 0, 6], faL: [-10, 0, 0] }), prop: 'headLoad' },
 };
 
@@ -212,8 +223,8 @@ export function buildPerson(p) {
   // props
   const propM = new THREE.MeshStandardMaterial({ color: '#111', roughness: .3, metalness: .2 });
   const pr = POSES[p.pose]?.prop;
-  if (pr === 'phoneEar' || pr === 'phoneHand') add(J.handR, new THREE.BoxGeometry(.04 * H, .085 * H, .007 * H), propM, 0, -.05 * H, .02 * H);
-  if (pr === 'headLoad') add(J.head, new THREE.CylinderGeometry(.2 * H / 1.7, .17 * H / 1.7, .08, 20), new THREE.MeshStandardMaterial({ color: '#a86a2c', roughness: .8 }), 0, hr * 2.15, 0);
+  if (pr === 'phoneEar' || pr === 'phoneHand') add(J.handR, new THREE.BoxGeometry(.04 * H, .085 * H, .007 * H), propM, 0, -.05 * H, .02 * H).userData.prop = true;
+  if (pr === 'headLoad') add(J.head, new THREE.CylinderGeometry(.2 * H / 1.7, .17 * H / 1.7, .08, 20), new THREE.MeshStandardMaterial({ color: '#a86a2c', roughness: .8 }), 0, hr * 2.15, 0).userData.prop = true;
 
   root.userData.J = J; root.userData.H = H; root.userData.p = p;
   root.userData.rest = Object.fromEntries(Object.entries(J).map(([k, g]) => [k, g.quaternion.clone()]));
@@ -242,6 +253,7 @@ function headwear(head, hr, p, add, c1, c2) {
   if (w === 'gele') { add(head, new THREE.SphereGeometry(hr * 1.08, 20, 12, 0, Math.PI * 2, 0, Math.PI * .55), m, 0, hr * .98, -hr * .06, .82, 1, .94); for (let i = 0; i < 7; i++) { const fan = add(head, new THREE.ConeGeometry(hr * .55, hr * 1.3, 4, 1, true), m, (i - 3) * hr * .2, hr * 2.0, -hr * .2 - Math.abs(i - 3) * hr * .05); fan.rotation.z = (i - 3) * .28; fan.rotation.x = -.25; fan.scale.z = .35; } }
   if (w === 'wrap') { add(head, new THREE.SphereGeometry(hr * 1.1, 20, 12, 0, Math.PI * 2, 0, Math.PI * .58), m, 0, hr * 1.02, -hr * .1, .84, 1.12, .98); add(head, new THREE.TorusGeometry(hr * .55, hr * .14, 8, 16), m, 0, hr * 1.95, -hr * .1).rotation.x = Math.PI / 2; }
   if (w === 'fila') { add(head, new THREE.CylinderGeometry(hr * .78, hr * .84, hr * .75, 20), m, 0, hr * 1.7, -hr * .08, .95, 1, .95).rotation.z = .12; }
+  if (w === 'fedora') { add(head, new THREE.CylinderGeometry(hr * .8, hr * .9, hr * .6, 20), m, 0, hr * 1.75, -hr * .05); add(head, new THREE.CylinderGeometry(hr * 1.45, hr * 1.45, hr * .05, 24), m, 0, hr * 1.45, -hr * .05); }
   if (w === 'beret') { add(head, new THREE.CylinderGeometry(hr * .95, hr * .82, hr * .2, 20), m, hr * .08, hr * 1.85, -hr * .05).rotation.z = .18; }
   if (w === 'cap') { add(head, new THREE.SphereGeometry(hr * 1.06, 20, 12, 0, Math.PI * 2, 0, Math.PI * .45), m, 0, hr * 1.0, -hr * .05, .82, 1, .94); add(head, new THREE.CylinderGeometry(hr * .55, hr * .55, hr * .05, 20, 1, false, -Math.PI / 2, Math.PI), m, 0, hr * 1.38, hr * .62, 1, 1, 1.2); }
   if (w === 'hijab') { add(head, new THREE.SphereGeometry(hr * 1.12, 22, 14, 0, Math.PI * 2, 0, Math.PI * .62), m, 0, hr * .96, -hr * .1, .86, 1.04, .98); const dr = add(head, new THREE.CylinderGeometry(hr * .95, hr * 1.6, hr * 1.7, 22, 1, true, Math.PI * .22, Math.PI * 1.56), m, 0, hr * .05, -hr * .05); dr.scale.z = .85; }
@@ -257,21 +269,27 @@ const D2R = Math.PI / 180;
 export function applyPose(root, poseId) {
   const P0 = POSES[poseId] || POSES.stand, J = root.userData.J, rest = root.userData.rest, H = root.userData.H;
   for (const [k, g] of Object.entries(J)) g.quaternion.copy(rest[k]);
-  for (const [k, [x, y, z]] of Object.entries(P0.j)) if (J[k]) J[k].quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D2R, y * D2R, z * D2R, 'XYZ')));
-  const hips = J.hips; hips.position.y = root.userData.hipRestY; hips.rotation.x = 0;
+  for (const [k, [x, y, z]] of Object.entries(P0.j)) if (J[k]) J[k].quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D2R, y * D2R, z * D2R, k.startsWith('fa') ? 'YXZ' : 'XYZ'))); // forearm Y = swing about the upper-arm axis (+ outward on the left)
+  // hand-made adjustments from the pose editor, on top of the preset
+  root.userData.presetQ = Object.fromEntries(Object.entries(J).map(([k, g]) => [k, g.quaternion.clone()]));
+  const E = root.userData.p && root.userData.p.poseEdit;
+  if (E && E.j) for (const [k, q] of Object.entries(E.j)) if (J[k]) J[k].quaternion.multiply(new THREE.Quaternion(q[0], q[1], q[2], q[3]));
+  const hips = J.hips; hips.position.y = root.userData.hipRestY; hips.rotation.x = 0; hips.position.x = 0; hips.position.z = 0;
   if (P0.sit) hips.position.y = .265 * H + .03; // seat height scales with the person; chairs are .45 m for adults
   if (P0.floor) hips.position.y = .085 * H;
   if (P0.kneel) hips.position.y = .245 * H + .06 * H;
   if (P0.lie) { hips.position.y = .07 * H; hips.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))); hips.position.z = 0; }
   if (P0.dy) hips.position.y += P0.dy * H;
+  if (E && E.hip) { hips.position.x += E.hip[0]; hips.position.y += E.hip[1]; hips.position.z += E.hip[2]; }
   root.userData.pose = poseId; root.userData.headBase = J.head.quaternion.clone(); root.userData.neckBase = J.neck.quaternion.clone();
+  syncReal(root);
 }
 
 /* eyeline: turn neck + head toward a world point, limited like a real neck */
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 export function lookAtPoint(root, world) {
   const J = root.userData.J; J.head.quaternion.copy(root.userData.headBase); J.neck.quaternion.copy(root.userData.neckBase);
-  if (!world) return;
+  if (!world) { syncReal(root); return; }
   root.updateMatrixWorld(true);
   const eye = new THREE.Vector3(); J.head.localToWorld(eye.set(0, root.userData.H / 15, 0));
   const parentInv = new THREE.Matrix4().copy(J.neck.matrixWorld).invert();
@@ -282,9 +300,11 @@ export function lookAtPoint(root, world) {
   const full = ang > lim ? base.clone().slerp(target, lim / ang) : target;
   J.neck.quaternion.copy(root.userData.neckBase).slerp(root.userData.neckBase.clone().multiply(base.clone().invert().multiply(full)), .3);
   J.head.quaternion.copy(base).slerp(full, .7);
+  syncReal(root);
 }
 
 /* words for prompts */
+export function poseWord(p) { const P = POSES[p.pose] || POSES.stand; return p.poseEdit && p.poseEdit.label ? p.poseEdit.label : P.word + (p.poseEdit && (Object.keys(p.poseEdit.j || {}).length || p.poseEdit.hip) ? ' (adjusted)' : ''); }
 export function describe(p) {
   const A = AGES[p.age], f = p.sex === 'f' ? 1 : 0;
   let who = A.words[f];

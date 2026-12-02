@@ -3,6 +3,7 @@ import * as THREE from './three.bundle.js';
 import { CATALOG as CAT } from './catalog.js';
 import { Post, lutTexture } from './post.js';
 import { buildPerson, applyPose, lookAtPoint, defaultPerson } from './characters.js';
+import { attachReal, detachReal } from './real.js';
 import { buildObject, KIT } from './sets.js';
 
 export const OPTICS = { O5: { f: 14, N: 4, fisheye: .32 }, O2: { f: 24, N: 8 }, O1: { f: 40, N: 2.8 }, O7: { f: 50, N: 2, bokeh: 'hex' }, O4: { f: 50, N: 2.8, bokeh: 'oval', ana: 1 }, O6: { f: 85, N: 1.4 }, O3: { f: 135, N: 2.8 } };
@@ -66,6 +67,7 @@ export class Engine {
     const g = person ? buildPerson(d) : buildObject(d);
     if (person) { g.position.set(d.pos[0], d.y || 0, d.pos[1]); g.rotation.y = (d.rotY || 0) * D2R; }
     g.userData.id = d.id; g.userData.isPerson = person; g.traverse(o => o.userData.owner = d.id);
+    if (person && this.doc.realPeople !== false) { this.pendingReal = (this.pendingReal || 0) + 1; attachReal(g).then(ok => { if (ok) { this.dirty = true; if (this.selected === d.id) this.select(d.id); } }).catch(e => console.warn('realistic person', e)).finally(() => { this.pendingReal--; this.onReal && this.onReal(this.pendingReal); }); }
     this.scene.add(g); this.ents.set(d.id, g); return g;
   }
   rebuild(id) { const d = this.find(id); if (!d) return; const old = this.ents.get(id); if (old) this.scene.remove(old); const g = this.addEnt(d, !!d.age); this.applyLook(); if (this.selected === id) this.select(id); return g; }
@@ -129,7 +131,7 @@ export class Engine {
     // practicals
     const haze = L.H === 'H1'; this.shafts.clear(); this.glows.clear();
     for (const g of this.ents.values()) { const pl = g.userData.practical; if (!pl) continue;
-      const lvl = (env.sky === 'day' || env.sky === 'golden') && pl.userData.kind === 'spotsun' ? Math.max(prac, 1) : prac;
+      const lvl = pl.userData.film ? 1 : (env.sky === 'day' || env.sky === 'golden') && pl.userData.kind === 'spotsun' ? Math.max(prac, 1) : prac; pl.userData.lvl = lvl;
       pl.intensity = pl.userData.base * lvl; const glow = g.userData.glow;
       if (glow) { glow.material.emissiveIntensity = (pl.userData.base > 0 ? 1 : 0) * lvl * (pl.userData.kind === 'spotsun' ? 2.5 : pl.userData.kind === 'spot' ? 30 : pl.userData.kind === 'point' && g.userData.lightPos && g.userData.lightPos[1] < 1.2 ? 2.2 : 12); }
       if (pl.intensity > 0) { const wp = pl.getWorldPosition(new THREE.Vector3());
@@ -153,7 +155,13 @@ export class Engine {
   }
 
   /* ---------- per-frame ---------- */
+  fixtures(show) {   // film-light stands and heads: visible while blocking, hidden from the shot camera unless asked
+    for (const g of this.ents.values()) if (g.userData.fixtureVisible === false) g.traverse(o => { if (o.isMesh) o.visible = show; });
+  }
   updatePeople(t) {
+    for (const g of this.ents.values()) { const pl = g.userData.practical; if (!pl || !pl.userData.flicker || pl.userData.flicker === 'none' || !pl.userData.base) continue;
+      const f = pl.userData.flicker, ph = (g.id % 7) * 1.3, n = f === 'candle' ? 1 + Math.sin(t * 13 + ph) * .05 + Math.sin(t * 7.3 + ph) * .06 : f === 'fire' ? 1 + Math.sin(t * 9 + ph) * .12 + Math.sin(t * 23 + ph) * .08 + Math.sin(t * 3.1) * .06 : f === 'fluoro' ? (Math.sin(t * 2.3 + ph) > .93 ? .25 : 1) : f === 'tv' ? 1 + Math.sin(t * 1.7 + ph) * .15 + Math.sin(t * 5.3) * .1 : 1;
+      pl.intensity = pl.userData.base * (pl.userData.lvl ?? 1) * n; }
     for (const p of this.doc.people) { const g = this.ents.get(p.id); if (!g) continue;
       let target = null; if (p.lookAt === 'camera') target = this.shotCam.position; else if (p.lookAt && p.lookAt !== 'none') { const q = this.person(p.lookAt); if (q && q.id !== p.id) target = this.headPos(q); }
       lookAtPoint(g, target); }
@@ -196,7 +204,7 @@ export class Engine {
     const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight, dpr = Math.min(devicePixelRatio, 2) * this.quality;
     const CW = Math.max(2, Math.round(cw * dpr)), CH = Math.max(2, Math.round(ch * dpr));
     if (this.canvas.width !== CW || this.canvas.height !== CH) this.R.setSize(CW, CH, false);
-    this.updatePeople(t); const R = this.R;
+    this.updatePeople(t); this.fixtures(this.view === 'stage'); const R = this.R;
     R.setRenderTarget(null); R.setViewport(0, 0, CW, CH); R.setClearColor(0x0b0b0c, 1); R.clear();
     if (this.view === 'shot') {
       const ar = parseFloat(this.doc.look.A); let w = CW, h = Math.round(CW / ar); if (h > CH) { h = CH; w = Math.round(CH * ar); }
@@ -224,19 +232,25 @@ export class Engine {
   readTarget(rt, W, H) { const buf = new Uint8Array(W * H * 4); this.R.readRenderTargetPixels(rt, 0, 0, W, H, buf); const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d'); const img = ctx.createImageData(W, H);
     for (let y = 0; y < H; y++) img.data.set(buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); ctx.putImageData(img, 0, 0); return cv; }
   hideFx(v) { this.shafts.visible = this.glows.visible = v; }
-  beauty(W, H) { const out = new THREE.WebGLRenderTarget(W, H); this.applyCam(); this.renderFrame(this.shotCam, W, H, out, null, { seed: 7 }); const cv = this.readTarget(out, W, H); out.dispose(); this.size = ''; return cv; }
-  depth(W, H) {
+  beauty(W, H) { this.fixtures(false); const out = new THREE.WebGLRenderTarget(W, H); this.applyCam(); this.renderFrame(this.shotCam, W, H, out, null, { seed: 7 }); const cv = this.readTarget(out, W, H); out.dispose(); this.size = ''; return cv; }
+  depth(W, H) { this.fixtures(false);
     this.applyCam(); const cam = this.shotCam; const box = new THREE.Box3(); for (const p of this.doc.people) { const g = this.ents.get(p.id); if (g) box.expandByObject(g); }
     let far = 0; const corners = []; const all = new THREE.Box3(); for (const g of this.ents.values()) all.expandByObject(g);
     for (const x of [all.min.x, all.max.x]) for (const y of [all.min.y, all.max.y]) for (const z of [all.min.z, all.max.z]) corners.push(new THREE.Vector3(x, y, z));
     for (const c of corners) far = Math.max(far, -c.applyMatrix4(cam.matrixWorldInverse).z); far = Math.min(far, 60);
-    const m = new THREE.ShaderMaterial({ uniforms: { n: { value: .3 }, f: { value: Math.max(far, 3) } }, vertexShader: `varying float vz; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vz=-mv.z; gl_Position=projectionMatrix*mv; }`,
+    const m = new THREE.ShaderMaterial({ uniforms: { n: { value: .3 }, f: { value: Math.max(far, 3) } }, vertexShader: `#include <common>
+#include <skinning_pars_vertex>
+varying float vz; void main(){
+#include <skinbase_vertex>
+#include <begin_vertex>
+#include <skinning_vertex>
+vec4 mv=modelViewMatrix*vec4(transformed,1.); vz=-mv.z; gl_Position=projectionMatrix*mv; }`,
       fragmentShader: `uniform float n,f; varying float vz; void main(){ float t=clamp((vz-n)/(f-n),0.,1.); float d=1.-pow(t,.6); gl_FragColor=vec4(vec3(d),1.); }` });
     this.wildWalls(cam); const out = new THREE.WebGLRenderTarget(W, H); const bg = this.scene.background, fog = this.scene.fog; this.scene.background = new THREE.Color(0); this.scene.fog = null; this.hideFx(false); this.scene.overrideMaterial = m;
     this.R.setRenderTarget(out); this.R.render(this.scene, cam); this.scene.overrideMaterial = null; this.scene.background = bg; this.scene.fog = fog; this.hideFx(true);
     const cv = this.readTarget(out, W, H); out.dispose(); return cv;
   }
-  mask(W, H) {
+  mask(W, H) { this.fixtures(false);
     this.applyCam(); const legend = []; const swaps = []; const used = new Set();
     const pal = ['#ff2d2d', '#2d7bff', '#2dff6a', '#ffd22d', '#ff2dd8', '#2dfff0', '#ff8a2d', '#9a2dff', '#b8ff2d', '#2dffb0'];
     let pi = 0; const setCol = { floor: '#3a3a3a', wall: '#5a5a5a', doorwall: '#5a5a5a', windowwall: '#5a5a5a' };
