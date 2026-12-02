@@ -1,0 +1,15 @@
+<!doctype html><body style="margin:0;background:#333"><canvas id=c width=1600 height=900></canvas><script type=module>
+// dev harness: realistic people from Stage settings. ?people=<json array>&pose=stand&cam=front|face
+import * as THREE from './three.bundle.js'; import {buildPerson,applyPose,defaultPerson} from './characters.js'; import {attachReal} from './real.js';
+const Q=new URLSearchParams(location.search); const people=JSON.parse(Q.get('people')||'[{}]');
+const R=new THREE.WebGLRenderer({canvas:c,antialias:true}); R.outputColorSpace=THREE.SRGBColorSpace; R.toneMapping=THREE.ACESFilmicToneMapping; R.shadowMap.enabled=true;
+const S=new THREE.Scene(); S.background=new THREE.Color('#5a5a5e');
+S.add(new THREE.HemisphereLight(0xdfe6ff,0x3a3028,1.1)); const k=new THREE.DirectionalLight(0xfff0dc,2.6); k.position.set(2.5,4,4); k.castShadow=true; k.shadow.mapSize.set(2048,2048); k.shadow.camera.left=-6;k.shadow.camera.right=6;k.shadow.camera.top=4;k.shadow.camera.bottom=-1; S.add(k);
+const fl=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:'#77736d',roughness:.9})); fl.rotation.x=-Math.PI/2; fl.receiveShadow=true; S.add(fl);
+const gs=[]; const sp=+(Q.get('sp')||1.0);
+for(let i=0;i<people.length;i++){ const d=defaultPerson(Object.assign({pose:Q.get('pose')||'stand'},people[i])); const g=buildPerson(d); g.position.x=(i-(people.length-1)/2)*sp; S.add(g); gs.push(g); }
+const out=[]; for(const g of gs){ try{ await attachReal(g); }catch(e){ out.push(String(e.stack||e)); } }
+const n=people.length, cam=new THREE.PerspectiveCamera(Q.get('cam')==='face'?18:26,16/9,.1,60);
+if(Q.get('cam')==='face'){ cam.position.set(0,1.55,4.2); cam.lookAt(0,1.5,0);} else if(Q.get('cam')==='eye'){ cam.fov=6; cam.updateProjectionMatrix(); cam.position.set(gs[0].position.x,1.66,2.2); cam.lookAt(gs[0].position.x,1.64,0);} else { const w=n*sp; cam.position.set(0,1.0,Math.max(4.6,w*1.25)); cam.lookAt(0,.9,0); }
+await new Promise(r=>setTimeout(r,2500)); R.render(S,cam); window.OUT=out; window.DONE=1;
+</script>

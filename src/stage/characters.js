@@ -43,24 +43,34 @@ export const HAIR = {
 export const HEADWEAR = {
   none: { label: 'None', word: '' }, gele: { label: 'Gele', word: 'a tall gele head-tie' }, fila: { label: 'Fila cap', word: 'a fila cap' },
   hijab: { label: 'Hijab', word: 'a hijab' }, wrap: { label: 'Headwrap', word: 'a headwrap' }, cap: { label: 'Baseball cap', word: 'a baseball cap' },
-  beret: { label: 'Beret', word: 'a beret' },
+  beret: { label: 'Beret', word: 'a beret' }, fedora: { label: 'Fedora', word: 'a fedora hat' },
 };
 export const FACIAL = { none: { label: 'None', word: '' }, stubble: { label: 'Stubble', word: 'light stubble' }, beard: { label: 'Beard', word: 'a full beard' }, moustache: { label: 'Moustache', word: 'a moustache' }, goatee: { label: 'Goatee', word: 'a goatee' } };
 export const COSTUMES = {
-  tee_jeans: { label: 'T-shirt & jeans', word: (a, b) => `a ${a} t-shirt and ${b} jeans`, top: 'short', bottom: 'trousers', d: ['white', 'denim'] },
-  vest_shorts: { label: 'Vest & shorts', word: (a, b) => `a ${a} singlet and ${b} shorts`, top: 'none', bottom: 'shorts', d: ['white', 'khaki'] },
-  shirt_trousers: { label: 'Shirt & trousers', word: (a, b) => `a ${a} long-sleeved shirt and ${b} trousers`, top: 'long', bottom: 'trousers', d: ['sky blue', 'charcoal'], collar: 1 },
-  suit: { label: 'Suit & tie', word: (a, b) => `a ${a} suit with a ${b} tie`, top: 'long', bottom: 'trousers', d: ['navy', 'red'], jacket: 1, collar: 1 },
-  senator: { label: 'Senator / kaftan', word: (a, b) => `a ${a} senator kaftan with matching trousers`, top: 'long', bottom: 'trousers', d: ['cream', 'cream'], tunic: 'knee' },
-  agbada: { label: 'Agbada', word: (a, b) => `a flowing ${a} agbada over a ${b} kaftan`, top: 'long', bottom: 'trousers', d: ['gold', 'cream'], tunic: 'knee', agbada: 1 },
-  buba_iro: { label: 'Buba & iro', word: (a, b) => `a ${a} buba blouse and a ${b} iro wrapper`, top: 'short', bottom: 'wrapper', d: ['white', 'purple'], pattern2: 1 },
-  ankara_dress: { label: 'Ankara dress', word: (a, b) => `a knee-length ${a} Ankara-print dress`, top: 'short', bottom: 'skirt', d: ['orange', 'teal'], pattern: 1, dress: 1 },
-  abaya: { label: 'Abaya / jalabiya', word: (a) => `a long ${a} abaya`, top: 'long', bottom: 'robe', d: ['black', 'black'] },
-  school: { label: 'School uniform', word: (a, b) => `a ${a} school shirt with ${b} shorts or skirt`, top: 'short', bottom: 'school', d: ['white', 'navy'], collar: 1 },
-  scrubs: { label: 'Medical scrubs', word: (a) => `${a} medical scrubs`, top: 'short', bottom: 'trousers', d: ['teal', 'teal'] },
-  hoodie: { label: 'Hoodie & joggers', word: (a, b) => `a ${a} hoodie and ${b} joggers`, top: 'long', bottom: 'trousers', d: ['grey', 'black'], hood: 1 },
-  clergy: { label: 'Clergy robe', word: (a, b) => `a ${a} clergy robe with a ${b} stole`, top: 'long', bottom: 'robe', d: ['black', 'gold'], stole: 1 },
-  uniform: { label: 'Work uniform', word: (a, b) => `a ${a} work uniform with ${b} trousers`, top: 'long', bottom: 'trousers', d: ['khaki', 'khaki'], collar: 1 },
+  tee_jeans: { label: 'T-shirt & jeans', word: (a, b) => `a ${a} t-shirt and ${b} jeans`, top: 'short', bottom: 'trousers', d: ['white', 'denim'], realM: ['tee', 'jeans', 'shoes_sneaker'], realF: ['tee_f', 'jeans', 'shoes_sneaker'] },
+  vest_shorts: { label: 'Vest & shorts', word: (a, b) => `a ${a} singlet and ${b} shorts`, top: 'none', bottom: 'shorts', d: ['white', 'khaki'], realM: ['singlet', 'shorts'], realF: ['singlet', 'shorts'] },
+  shirt_trousers: { label: 'Shirt & trousers', word: (a, b) => `a ${a} long-sleeved shirt and ${b} trousers`, top: 'long', bottom: 'trousers', d: ['sky blue', 'charcoal'], collar: 1, realM: ['shirt_long', 'trousers', 'shoes_m'], realF: ['shirt_long', 'trousers', 'shoes_flat'] },
+  suit: { label: 'Suit & tie', word: (a, b) => `a ${a} suit with a ${b} tie`, top: 'long', bottom: 'trousers', d: ['navy', 'red'], jacket: 1, collar: 1, oneColour: 1, realM: ['mh_suit', 'shoes_dress'], realF: ['mh_suit', 'shoes_f'] },
+  senator: { label: 'Senator / kaftan', word: (a, b) => `a ${a} senator kaftan with matching trousers`, top: 'long', bottom: 'trousers', d: ['cream', 'cream'], tunic: 'knee', realM: ['senator_top', 'trousers', 'shoes_dress'], realF: ['kaftan_f', 'shoes_flat'] },
+  agbada: { label: 'Agbada', word: (a, b) => `a flowing ${a} agbada over a ${b} kaftan`, top: 'long', bottom: 'trousers', d: ['gold', 'cream'], tunic: 'knee', agbada: 1, realM: ['agbada', 'senator_top', 'sokoto', 'shoes_dress'], realF: ['agbada', 'kaftan_f', 'shoes_flat'] },
+  buba_iro: { label: 'Buba & iro', word: (a, b) => `a ${a} buba blouse and a ${b} iro wrapper`, top: 'short', bottom: 'wrapper', d: ['white', 'purple'], pattern2: 1, realM: ['buba_m', 'sokoto', 'shoes_dress'], realF: ['buba', 'iro', 'shoes_flat'] },
+  ankara_dress: { label: 'Ankara dress', word: (a, b) => `a knee-length ${a} Ankara-print dress`, top: 'short', bottom: 'skirt', d: ['orange', 'teal'], pattern: 1, dress: 1, realM: ['senator_top', 'trousers', 'shoes_dress'], realF: ['ankara_dress', 'shoes_flat'] },
+  abaya: { label: 'Abaya / jalabiya', word: (a) => `a long ${a} abaya`, top: 'long', bottom: 'robe', d: ['black', 'black'], realM: ['jalabiya', 'shoes_dress'], realF: ['abaya', 'shoes_flat'] },
+  school: { label: 'School uniform', word: (a, b) => `a ${a} school shirt with ${b} shorts or skirt`, top: 'short', bottom: 'school', d: ['white', 'navy'], collar: 1, realM: ['shirt_school', 'shorts', 'shoes_m'], realF: ['blouse_school_f', 'school_skirt', 'shoes_m'] },
+  scrubs: { label: 'Medical scrubs', word: (a) => `${a} medical scrubs`, top: 'short', bottom: 'trousers', d: ['teal', 'teal'], realM: ['scrub_top', 'scrub_trousers', 'shoes_sneaker'], realF: ['scrub_top', 'scrub_trousers', 'shoes_sneaker'] },
+  hoodie: { label: 'Hoodie & joggers', word: (a, b) => `a ${a} hoodie and ${b} joggers`, top: 'long', bottom: 'trousers', d: ['grey', 'black'], hood: 1, realM: ['hoodie', 'joggers', 'shoes_sneaker'], realF: ['hoodie', 'joggers', 'shoes_sneaker'] },
+  clergy: { label: 'Clergy robe', word: (a, b) => `a ${a} clergy robe with a ${b} stole`, top: 'long', bottom: 'robe', d: ['black', 'gold'], stole: 1, realM: ['cassock', 'shoes_dress'], realF: ['cassock', 'shoes_flat'] },
+  uniform: { label: 'Work uniform', word: (a, b) => `a ${a} work uniform with ${b} trousers`, top: 'long', bottom: 'trousers', d: ['khaki', 'khaki'], collar: 1, realM: ['shirt_long', 'trousers', 'shoes_m'], realF: ['shirt_long', 'trousers', 'shoes_m'] },
+  ankara_gown: { label: 'Ankara gown (long)', word: (a, b) => `a floor-length ${a} and ${b} Ankara gown`, top: 'short', bottom: 'robe', d: ['emerald', 'gold'], pattern: 1, dress: 1, realM: ['senator_top', 'trousers', 'shoes_dress'], realF: ['ankara_gown', 'shoes_flat'] },
+  kaftan: { label: 'Long kaftan (bubu)', word: (a, b) => `a long flowing ${a} kaftan`, top: 'long', bottom: 'robe', d: ['wine', 'gold'], pattern: 1, realM: ['jalabiya', 'shoes_dress'], realF: ['kaftan_f', 'shoes_flat'] },
+  wrapper_buba: { label: 'Buba & wrapper (men)', word: (a, b) => `a ${a} buba shirt with a ${b} wrapper tied at the waist`, top: 'short', bottom: 'wrapper', d: ['white', 'maroon'], pattern2: 1, realM: ['buba_m', 'wrapper_m', 'shoes_dress'], realF: ['buba', 'iro', 'shoes_flat'] },
+  jacket_jeans: { label: 'Jacket & jeans', word: (a, b) => `a ${a} jacket over a shirt, with ${b} jeans`, top: 'long', bottom: 'trousers', d: ['charcoal', 'denim'], jacket: 1, realM: ['mh_jacket_jeans', 'shoes_m'], realF: ['mh_jacket_jeans', 'shoes_f'] },
+  denim_shirt: { label: 'Denim shirt & jeans', word: (a, b) => `a ${a} denim shirt and ${b} jeans`, top: 'long', bottom: 'trousers', d: ['denim', 'denim'], collar: 1, realM: ['mh_denimshirt_jeans', 'shoes_m'], realF: ['mh_denimshirt_jeans', 'shoes_f'] },
+  striped_shirt: { label: 'Striped shirt & jeans', word: (a, b) => `a ${a} striped shirt and ${b} jeans`, top: 'long', bottom: 'trousers', d: ['wine', 'denim'], collar: 1, realM: ['mh_stripeshirt_jeans', 'shoes_m'], realF: ['mh_stripeshirt_jeans', 'shoes_f'] },
+  office_skirt: { label: 'Blouse & pencil skirt', word: (a, b) => `a ${a} blouse and a ${b} pencil skirt`, top: 'long', bottom: 'skirt', d: ['white', 'charcoal'], collar: 1, realM: ['shirt_long', 'trousers', 'shoes_dress'], realF: ['mh_blouse_skirt', 'shoes_f'] },
+  overalls: { label: 'Overalls', word: (a, b) => `${b} work overalls over a ${a} t-shirt`, top: 'short', bottom: 'trousers', d: ['white', 'royal blue'], realM: ['mh_overalls', 'shoes_m'], realF: ['mh_overalls', 'shoes_m'] },
+  shirt_skirt: { label: 'Shirt & skirt', word: (a, b) => `a ${a} shirt and a knee-length ${b} skirt`, top: 'long', bottom: 'skirt', d: ['sky blue', 'navy'], collar: 1, realM: ['shirt_long', 'trousers', 'shoes_m'], realF: ['shirt_long', 'school_skirt', 'shoes_flat'] },
+  jalabiya: { label: 'Jalabiya / long robe', word: (a) => `a long ${a} jalabiya`, top: 'long', bottom: 'robe', d: ['white', 'white'], realM: ['jalabiya', 'shoes_dress'], realF: ['abaya', 'shoes_flat'] },
 };
 
 /* ---------------- poses (degrees; X flex forward is negative for arms/thighs) ---------------- */
@@ -243,6 +253,7 @@ function headwear(head, hr, p, add, c1, c2) {
   if (w === 'gele') { add(head, new THREE.SphereGeometry(hr * 1.08, 20, 12, 0, Math.PI * 2, 0, Math.PI * .55), m, 0, hr * .98, -hr * .06, .82, 1, .94); for (let i = 0; i < 7; i++) { const fan = add(head, new THREE.ConeGeometry(hr * .55, hr * 1.3, 4, 1, true), m, (i - 3) * hr * .2, hr * 2.0, -hr * .2 - Math.abs(i - 3) * hr * .05); fan.rotation.z = (i - 3) * .28; fan.rotation.x = -.25; fan.scale.z = .35; } }
   if (w === 'wrap') { add(head, new THREE.SphereGeometry(hr * 1.1, 20, 12, 0, Math.PI * 2, 0, Math.PI * .58), m, 0, hr * 1.02, -hr * .1, .84, 1.12, .98); add(head, new THREE.TorusGeometry(hr * .55, hr * .14, 8, 16), m, 0, hr * 1.95, -hr * .1).rotation.x = Math.PI / 2; }
   if (w === 'fila') { add(head, new THREE.CylinderGeometry(hr * .78, hr * .84, hr * .75, 20), m, 0, hr * 1.7, -hr * .08, .95, 1, .95).rotation.z = .12; }
+  if (w === 'fedora') { add(head, new THREE.CylinderGeometry(hr * .8, hr * .9, hr * .6, 20), m, 0, hr * 1.75, -hr * .05); add(head, new THREE.CylinderGeometry(hr * 1.45, hr * 1.45, hr * .05, 24), m, 0, hr * 1.45, -hr * .05); }
   if (w === 'beret') { add(head, new THREE.CylinderGeometry(hr * .95, hr * .82, hr * .2, 20), m, hr * .08, hr * 1.85, -hr * .05).rotation.z = .18; }
   if (w === 'cap') { add(head, new THREE.SphereGeometry(hr * 1.06, 20, 12, 0, Math.PI * 2, 0, Math.PI * .45), m, 0, hr * 1.0, -hr * .05, .82, 1, .94); add(head, new THREE.CylinderGeometry(hr * .55, hr * .55, hr * .05, 20, 1, false, -Math.PI / 2, Math.PI), m, 0, hr * 1.38, hr * .62, 1, 1, 1.2); }
   if (w === 'hijab') { add(head, new THREE.SphereGeometry(hr * 1.12, 22, 14, 0, Math.PI * 2, 0, Math.PI * .62), m, 0, hr * .96, -hr * .1, .86, 1.04, .98); const dr = add(head, new THREE.CylinderGeometry(hr * .95, hr * 1.6, hr * 1.7, 22, 1, true, Math.PI * .22, Math.PI * 1.56), m, 0, hr * .05, -hr * .05); dr.scale.z = .85; }

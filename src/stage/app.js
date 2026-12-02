@@ -4,7 +4,7 @@ import { CATALOG as CAT } from './catalog.js';
 import { Engine, OPTICS } from './engine.js';
 import { PRESETS, KIT, newObj } from './sets.js';
 import * as CH from './characters.js';
-import { REAL } from './real.js';
+import { prefetchAll } from './real.js';
 import { buildPrompt, analyse, coverage, shotJSON, frameCam, FRAMES } from './shots.js';
 import { zip, storyboardPDF, canvasBlob } from './exports.js';
 
@@ -25,7 +25,7 @@ function newDoc(key) {
     cam: { pos: P.cam.pos ? [...P.cam.pos] : [0, 1.5, 3], target: P.cam.target ? [...P.cam.target] : [0, 1.4, 0], O: P.cam.O, N: null, focus: null, focusDist: null, roll: 0, note: '', frameSpec: P.cam.frame ? clone(P.cam) : null },
     look: Object.assign({ L: 'L7', H: 'H0', C: 'C1', K: 'K0', D: 'D0', M: 'M0', A: '2.39', exp: 0 }, P.look), shots: [] };
 }
-function setDoc(d, keepHist) { doc = d; engine.load(doc);
+function setDoc(d, keepHist) { doc = d; engine.load(doc); if (typeof realBtns === "function") realBtns();
   if (doc.cam.frameSpec) { const f = doc.cam.frameSpec; const r = frameCam(engine, f.frame, f.size, f.O, f.az || 0, f.el || 0); if (r) Object.assign(doc.cam, r); doc.cam.frameSpec = null; engine.applyLook(); } syncOrbit(); renderAll(); if (!keepHist) { HIST.u = []; HIST.r = []; HIST.last = JSON.stringify(doc); } histBtns(); }
 
 /* ---------------- history + autosave ---------------- */
@@ -114,7 +114,6 @@ function renderInspector() {
     const cur = CH.COSTUMES[d.costume]; const c1 = d.c1 || cur.d[0], c2 = d.c2 || cur.d[1];
     el.innerHTML = `<div class="sec"><h2>Person</h2>
       ${row('Name', `<input type="text" data-f="name" value="${esc(d.name)}">`)}
-      ${row('Body', `<select data-f="real"><option value="">Blocking figure</option>${Object.entries(REAL).map(([k, v]) => `<option value="${k}"${d.real === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select>`)}
       ${row('Pose', `<select data-f="pose">${opt(Object.entries(CH.POSES).map(([k, v]) => [k, v.label]), d.pose)}</select>`)}
       ${row('Looks at', `<select data-f="lookAt">${opt([['none', 'Their own direction'], ['camera', 'Into the lens'], ...others], d.lookAt)}</select>`)}
       ${row('Turn', `<input type="range" min="-180" max="180" step="1" data-f="rotY" value="${Math.round(((d.rotY + 540) % 360) - 180)}" aria-label="Turn">`)}
@@ -169,7 +168,7 @@ $('#p-insp').addEventListener('input', e => { const t = e.target;
   } });
 $('#p-insp').addEventListener('change', e => { const t = e.target, f = t.dataset.f; if (t.dataset.env) { commit(); return; }
   const d = engine.find(engine.selected); if (!d) return;
-  if (d.age && ['real', 'pose', 'lookAt', 'age', 'sex', 'build', 'heritage', 'hair', 'headwear', 'facial', 'costume'].includes(f)) { d[f] = t.value; if (f === 'costume') { d.c1 = null; d.c2 = null; } engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); }
+  if (d.age && ['pose', 'lookAt', 'age', 'sex', 'build', 'heritage', 'hair', 'headwear', 'facial', 'costume'].includes(f)) { d[f] = t.value; if (f === 'costume') { d.c1 = null; d.c2 = null; } engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); }
   commit(); });
 $('#p-insp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = engine.find(engine.selected);
   if (b.dataset.sw && d) { d[b.dataset.sw] = b.dataset.v; engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); commit(); }
@@ -360,6 +359,13 @@ addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(document.act
   if (k === 'delete' || k === 'backspace') del(); if (k === 'escape') select(null); });
 $('#undo').onclick = undo; $('#redo').onclick = redo;
 $('#quality').onchange = e => { engine.quality = +e.target.value; };
+/* realistic people: one switch for the whole project; the blocking figure shows at once and the body replaces it when its parts arrive */
+function realBtns() { const on = doc.realPeople !== false; $('#pReal').classList.toggle('on', on); $('#pBlock').classList.toggle('on', !on); }
+function setReal(on) { doc.realPeople = on; realBtns(); for (const p of doc.people) engine.rebuild(p.id); commit(); }
+$('#pReal').onclick = () => setReal(true); $('#pBlock').onclick = () => setReal(false);
+engine.onReal = (n) => { const el = $('#realLoad'); el.style.display = n > 0 ? '' : 'none'; el.textContent = n > 0 ? `building ${n} ${n === 1 ? 'person' : 'people'}…` : ''; };
+const idle = window.requestIdleCallback || ((f) => setTimeout(f, 2500));
+if (!(navigator.connection && navigator.connection.saveData)) idle(() => prefetchAll().catch(() => { }), { timeout: 8000 });
 $('#preset').innerHTML = Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
 $('#preset').onchange = e => { const k = e.target.value; if (doc.shots.length && !confirmSwap()) { e.target.value = doc.preset; return; } setDoc(newDoc(k)); thumbs.clear(); setView.inited = 0; toast(PRESETS[k].label); };
 function confirmSwap() { return true; }

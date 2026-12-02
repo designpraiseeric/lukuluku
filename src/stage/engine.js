@@ -3,7 +3,7 @@ import * as THREE from './three.bundle.js';
 import { CATALOG as CAT } from './catalog.js';
 import { Post, lutTexture } from './post.js';
 import { buildPerson, applyPose, lookAtPoint, defaultPerson } from './characters.js';
-import { attachReal } from './real.js';
+import { attachReal, detachReal } from './real.js';
 import { buildObject, KIT } from './sets.js';
 
 export const OPTICS = { O5: { f: 14, N: 4, fisheye: .32 }, O2: { f: 24, N: 8 }, O1: { f: 40, N: 2.8 }, O7: { f: 50, N: 2, bokeh: 'hex' }, O4: { f: 50, N: 2.8, bokeh: 'oval', ana: 1 }, O6: { f: 85, N: 1.4 }, O3: { f: 135, N: 2.8 } };
@@ -67,7 +67,7 @@ export class Engine {
     const g = person ? buildPerson(d) : buildObject(d);
     if (person) { g.position.set(d.pos[0], d.y || 0, d.pos[1]); g.rotation.y = (d.rotY || 0) * D2R; }
     g.userData.id = d.id; g.userData.isPerson = person; g.traverse(o => o.userData.owner = d.id);
-    if (person && d.real) { g.userData.realWanted = d.real; attachReal(g, d.real).then(() => { this.dirty = true; if (this.selected === d.id) this.select(d.id); }).catch(e => console.warn('realistic body', e)); }
+    if (person && this.doc.realPeople !== false) { this.pendingReal = (this.pendingReal || 0) + 1; attachReal(g).then(ok => { if (ok) { this.dirty = true; if (this.selected === d.id) this.select(d.id); } }).catch(e => console.warn('realistic person', e)).finally(() => { this.pendingReal--; this.onReal && this.onReal(this.pendingReal); }); }
     this.scene.add(g); this.ents.set(d.id, g); return g;
   }
   rebuild(id) { const d = this.find(id); if (!d) return; const old = this.ents.get(id); if (old) this.scene.remove(old); const g = this.addEnt(d, !!d.age); this.applyLook(); if (this.selected === id) this.select(id); return g; }
