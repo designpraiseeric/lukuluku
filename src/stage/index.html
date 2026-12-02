@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lukuluku Stage</title>
+<style>
+/* VOICE: a working previs tool inside Lukuluku — quiet, exact, dark like a grading suite
+   IDEA: a director's monitor with the cast, the set and the shot list around it
+   PICTURE: the live frame itself, as large as the window allows
+   COLOUR and TYPE: Lukuluku's panel greys and amber accent; system sans, mono for codes
+   LAYOUT: cast & set left, monitor centre, camera/look/shots/prompt right; stacks on phones */
+:root{color-scheme:dark;--bg:#0e0e0f;--panel:#161617;--panel2:#1c1c1e;--line:#2a2a2c;--text:#e8e6e3;--dim:#8d8a86;--accent:#d9a441;--btn:#26241f;
+ --font:ui-sans-serif,-apple-system,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 var(--font);overflow:hidden}
+.app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:17px;margin:0 6px 0 0;font-weight:700;white-space:nowrap}h1 span{color:var(--accent);font-weight:600}
+.main{display:grid;grid-template-columns:250px minmax(0,1fr) 360px;min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;min-height:0}
+aside.r{border-right:0;border-left:1px solid var(--line)}
+.vp{position:relative;min-height:0;background:#0b0b0c}
+.vp canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;left:10px;right:10px;top:8px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;font:12px var(--mono);color:#cfcac2;text-shadow:0 1px 2px #000}
+.hud b{color:var(--accent);font-weight:500}
+.tools{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:4px;flex-wrap:wrap;justify-content:center;background:rgba(18,18,19,.85);border:1px solid var(--line);border-radius:8px;padding:4px;max-width:calc(100% - 20px)}
+.thirds{position:absolute;pointer-events:none;display:none}
+.thirds.on{display:block}
+.thirds i{position:absolute;background:rgba(255,255,255,.22)}
+.sec{border-bottom:1px solid var(--line);padding:10px 12px}
+.sec h2{font-size:12px;font-weight:600;color:var(--dim);margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.list{display:flex;flex-direction:column;gap:2px}
+.it{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;border:1px solid transparent;min-height:36px}
+.it:hover{background:var(--panel2)}.it.on{border-color:var(--accent);background:#221f19}
+.it .sw{width:14px;height:14px;border-radius:50%;flex:none;border:1px solid #0006}
+.it small{color:var(--dim);margin-left:auto;font-size:11px;white-space:nowrap}
+button,select,input,textarea{font:inherit;color:var(--text)}
+button{background:var(--btn);border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-height:34px;cursor:pointer;font-size:13px}
+button:hover{border-color:#5a554c}button.on{background:var(--accent);color:#111;border-color:var(--accent)}
+button.pri{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+select,input[type=text],input[type=number],textarea{background:#101011;border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:34px;font-size:14px;width:100%}
+textarea{resize:vertical;font-size:13px;line-height:1.45}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.row{display:grid;grid-template-columns:92px minmax(0,1fr);gap:6px 8px;align-items:center;margin-bottom:6px}
+.row label{font-size:12px;color:var(--dim)}
+.btns{display:flex;flex-wrap:wrap;gap:4px}
+.sws{display:flex;flex-wrap:wrap;gap:4px}
+.sws button{width:26px;height:26px;min-height:26px;padding:0;border-radius:50%;border:2px solid transparent}
+.sws button.on{border-color:var(--accent);background:inherit}
+.tabs{display:flex;position:sticky;top:0;background:var(--panel);z-index:2;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:transparent;color:var(--dim);border-bottom:2px solid transparent;min-height:40px}
+.tabs button.on{color:var(--text);border-bottom-color:var(--accent);background:transparent}
+.pane{display:none}.pane.on{display:block}
+.shot{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;padding:6px;border-radius:6px;border:1px solid var(--line);margin-bottom:6px;cursor:pointer}
+.shot.on{border-color:var(--accent)}
+.shot img{width:96px;height:54px;object-fit:contain;background:#000;border-radius:3px}
+.shot b{font-size:13px;display:block}.shot small{color:var(--dim);font-size:11px;display:block}
+.shot .act{display:flex;gap:3px;margin-top:4px}.shot .act button{min-height:26px;padding:2px 7px;font-size:12px}
+.passes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.passes figure{margin:0}.passes img{width:100%;background:#000;border-radius:4px;display:block}
+.passes figcaption{font-size:11px;color:var(--dim);margin-top:2px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:var(--dim);margin-top:6px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.note{font-size:12px;color:var(--dim);margin-top:4px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:#26241f;border:1px solid var(--accent);padding:8px 14px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none;z-index:9}
+#toast.show{opacity:1;transform:translateX(-50%)}
+.code{font-family:var(--mono);color:var(--accent);font-size:12px}
+.sp{flex:1}
+@media(max-width:1000px){
+ body{overflow:auto}.app{height:auto}
+ .main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}
+ .vp{order:-1;height:min(62vw,70vh);min-height:260px}
+ .tools{flex-wrap:nowrap;overflow-x:auto;bottom:4px;padding:3px;gap:3px;justify-content:flex-start}
+ .tools button{min-height:30px;padding:4px 8px;font-size:12px;flex:none}
+ .hud{font-size:11px}
+ aside{border:0;border-top:1px solid var(--line);max-height:none}
+}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+ <header>
+  <a id="backLab" href="../index.html" hidden style="color:var(--dim);text-decoration:none;font-size:13px;white-space:nowrap">← Look lab</a>
+  <h1>Lukuluku <span>Stage</span></h1>
+  <select id="preset" aria-label="Set preset" style="width:auto;max-width:230px"></select>
+  <div class="btns" role="group" aria-label="View">
+   <button id="vShot" class="on" title="Look through the shot camera (V)">Shot view</button>
+   <button id="vStage" title="Free view for blocking (V)">Stage view</button>
+  </div>
+  <button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+  <span class="sp"></span>
+  <span class="code" id="lookCode"></span>
+  <select id="quality" aria-label="Render quality" style="width:auto"><option value="1">Full res</option><option value="0.66">Balanced</option><option value="0.45">Draft</option></select>
+  <button id="saveProj" title="Download this project as .json">Save project</button>
+  <label class="btn"><button id="openProj" title="Open a saved project">Open…</button><input id="openFile" type="file" accept=".json,application/json" hidden></label>
+ </header>
+ <div class="main">
+  <aside id="left">
+   <div class="sec"><h2>Cast <button id="addPerson" title="Add a person">+ Person</button></h2><div class="list" id="castList"></div></div>
+   <div class="sec"><h2>Set <span style="display:flex;gap:4px"><select id="kitSel" aria-label="Block type" style="width:auto;min-height:30px;font-size:12px"></select><button id="addObj">+ Add</button></span></h2><div class="list" id="setList"></div></div>
+   <div class="sec note">Stage view: click to select, drag the gizmo to move, R rotates, S scales, M moves, Del deletes, Ctrl+D duplicates. Shot view: drag to orbit the camera, right-drag or two fingers to pan, wheel or pinch to dolly.</div>
+  </aside>
+  <section class="vp" id="vp">
+   <canvas id="cv" aria-label="Live 3D viewport"></canvas>
+   <div class="thirds" id="thirds"><i></i><i></i><i></i><i></i></div>
+   <div class="hud"><span id="hudL"></span><span id="hudR"></span></div>
+   <div class="tools" id="tools"></div>
+  </section>
+  <aside class="r" id="right">
+   <div class="tabs" role="tablist"><button data-t="insp" class="on">Selected</button><button data-t="cam">Camera &amp; look</button><button data-t="shots">Shots</button><button data-t="prompt">Prompt</button></div>
+   <div class="pane on" id="p-insp"></div>
+   <div class="pane" id="p-cam"></div>
+   <div class="pane" id="p-shots"></div>
+   <div class="pane" id="p-prompt"></div>
+  </aside>
+ </div>
+</div>
+<div id="toast" role="status"></div>
+<script>window.LUKULUKU_REPO = 1;</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
