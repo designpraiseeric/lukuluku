@@ -9,6 +9,7 @@
    The blocking figure's invisible joint rig drives the body: every pose, eyeline and pass keeps working. */
 import * as THREE from './three.bundle.js';
 import { SKIN, COLORS, COSTUMES } from './characters.js';
+import { HAND_CURL } from './poseedit.js';
 
 const ROOT = new URL('../cast/real/', import.meta.url).href;
 const files = new Map();
@@ -258,6 +259,7 @@ export async function attachReal(root) {
   const k = H / Math.max(.3, bb.max.y - bb.min.y); model.scale.setScalar(k); model.updateMatrixWorld(true);
   const inv = new THREE.Quaternion().copy(model.getWorldQuaternion(new THREE.Quaternion())).invert();
   const R = new Map(); for (const b of bones) R.set(b, inv.clone().multiply(b.getWorldQuaternion(new THREE.Quaternion())));
+  const R0 = new Map(R);
   const byName = Object.fromEntries(bones.map(b => [b.name, b]));
   for (const side of ['l', 'r']) for (const [a, b] of [['upperarm', 'lowerarm'], ['lowerarm', 'hand'], ['thigh', 'calf'], ['calf', 'foot']]) {
     const Ab = byName[a + '_' + side], Bb = byName[b + '_' + side]; if (!Ab || !Bb) continue;
@@ -266,11 +268,23 @@ export async function attachReal(root) {
     const C = new THREE.Quaternion().setFromUnitVectors(dir.applyQuaternion(acc), new THREE.Vector3(0, -1, 0));
     Ab.traverse(x => { if (x.isBone) R.set(x, C.clone().multiply(R.get(x))); });
   }
+  // finger curl axes in the straightened rest frame: bend each phalanx toward the palm (palms face the thighs at rest)
+  const fingers = [];
+  for (const b of bones) {
+    const m = /^(thumb|index|middle|ring|pinky)_0([123])_([lr])$/.exec(b.name); if (!m) continue;
+    const child = b.children.find(c => c.isBone) || null; const from = b.getWorldPosition(new THREE.Vector3());
+    const to = child ? child.getWorldPosition(new THREE.Vector3()) : from.clone().add(from.clone().sub(b.parent.getWorldPosition(new THREE.Vector3())));
+    const corr = R.get(b).clone().multiply(R0.get(b).clone().invert());
+    const dir = to.sub(from).applyQuaternion(inv).applyQuaternion(corr).normalize();
+    const palm = new THREE.Vector3(m[3] === 'l' ? -1 : 1, 0, m[1] === 'thumb' ? .6 : 0).normalize();
+    const axis = new THREE.Vector3().crossVectors(dir, palm).normalize();
+    fingers.push({ b, finger: m[1], k: +m[2] - 1, side: m[3] === 'l' ? 'L' : 'R', axis });
+  }
   const parentR = (b) => b.parent && b.parent.isBone ? R.get(b.parent) : inv.clone().multiply(b.parent.getWorldQuaternion(new THREE.Quaternion()));
   const pelvis = byName.pelvis;
   const pelvisRest = pelvis.position.clone(), pelvisH = pelvis.getWorldPosition(new THREE.Vector3()).y - model.getWorldPosition(new THREE.Vector3()).y;
   if (root.userData.real) root.remove(root.userData.real.model);
-  root.userData.real = { model, bones, R, parentR, byName, pelvis, pelvisRest, pelvisH, recipe: A.recipe };
+  root.userData.real = { model, bones, R, parentR, byName, pelvis, pelvisRest, pelvisH, recipe: A.recipe, fingers };
   root.traverse(o => { if (o.isMesh && !o.userData.realPart && !o.userData.prop) o.visible = false; });
   model.traverse(o => { o.userData.owner = root.userData.owner ?? root.userData.id; o.userData.realPart = true; });
   root.add(model); syncReal(root);
@@ -286,6 +300,8 @@ const _q = new THREE.Quaternion(), _d = new THREE.Quaternion(), _p = new THREE.V
 export function syncReal(root) {
   const S = root.userData.real; if (!S) return; const J = root.userData.J, rest = root.userData.rest;
   const D = {}; for (const [j, bn] of Object.entries(MAP)) if (J[j]) D[bn] = rest[j].clone().invert().multiply(J[j].quaternion);
+  const hands = (root.userData.p && root.userData.p.poseEdit && root.userData.p.poseEdit.hands) || {};
+  for (const f of S.fingers) { const shape = HAND_CURL[hands[f.side] || 'relaxed'] || HAND_CURL.relaxed; D[f.b.name] = new THREE.Quaternion().setFromAxisAngle(f.axis, (shape[f.finger][f.k] || 0) * Math.PI / 180); }
   for (const b of S.bones) { _d.copy(D[b.name] || _q.identity()); b.quaternion.copy(S.parentR(b)).invert().multiply(_d).multiply(S.R.get(b)); }
   const hips = J.hips, ratio = S.pelvisH / root.userData.hipRestY;
   _p.set(hips.position.x, hips.position.y - root.userData.hipRestY, hips.position.z).multiplyScalar(ratio);

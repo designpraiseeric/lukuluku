@@ -270,12 +270,17 @@ export function applyPose(root, poseId) {
   const P0 = POSES[poseId] || POSES.stand, J = root.userData.J, rest = root.userData.rest, H = root.userData.H;
   for (const [k, g] of Object.entries(J)) g.quaternion.copy(rest[k]);
   for (const [k, [x, y, z]] of Object.entries(P0.j)) if (J[k]) J[k].quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D2R, y * D2R, z * D2R, k.startsWith('fa') ? 'YXZ' : 'XYZ'))); // forearm Y = swing about the upper-arm axis (+ outward on the left)
-  const hips = J.hips; hips.position.y = root.userData.hipRestY; hips.rotation.x = 0;
+  // hand-made adjustments from the pose editor, on top of the preset
+  root.userData.presetQ = Object.fromEntries(Object.entries(J).map(([k, g]) => [k, g.quaternion.clone()]));
+  const E = root.userData.p && root.userData.p.poseEdit;
+  if (E && E.j) for (const [k, q] of Object.entries(E.j)) if (J[k]) J[k].quaternion.multiply(new THREE.Quaternion(q[0], q[1], q[2], q[3]));
+  const hips = J.hips; hips.position.y = root.userData.hipRestY; hips.rotation.x = 0; hips.position.x = 0; hips.position.z = 0;
   if (P0.sit) hips.position.y = .265 * H + .03; // seat height scales with the person; chairs are .45 m for adults
   if (P0.floor) hips.position.y = .085 * H;
   if (P0.kneel) hips.position.y = .245 * H + .06 * H;
   if (P0.lie) { hips.position.y = .07 * H; hips.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))); hips.position.z = 0; }
   if (P0.dy) hips.position.y += P0.dy * H;
+  if (E && E.hip) { hips.position.x += E.hip[0]; hips.position.y += E.hip[1]; hips.position.z += E.hip[2]; }
   root.userData.pose = poseId; root.userData.headBase = J.head.quaternion.clone(); root.userData.neckBase = J.neck.quaternion.clone();
   syncReal(root);
 }
@@ -299,6 +304,7 @@ export function lookAtPoint(root, world) {
 }
 
 /* words for prompts */
+export function poseWord(p) { const P = POSES[p.pose] || POSES.stand; return p.poseEdit && p.poseEdit.label ? p.poseEdit.label : P.word + (p.poseEdit && (Object.keys(p.poseEdit.j || {}).length || p.poseEdit.hip) ? ' (adjusted)' : ''); }
 export function describe(p) {
   const A = AGES[p.age], f = p.sex === 'f' ? 1 : 0;
   let who = A.words[f];

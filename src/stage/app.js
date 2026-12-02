@@ -4,7 +4,9 @@ import { CATALOG as CAT } from './catalog.js';
 import { Engine, OPTICS } from './engine.js';
 import { PRESETS, KIT, newObj } from './sets.js';
 import * as CH from './characters.js';
-import { prefetchAll } from './real.js';
+import { applyPose } from './characters.js';
+import { prefetchAll, syncReal } from './real.js';
+import { PoseEditor, HANDS } from './poseedit.js';
 import { buildPrompt, analyse, coverage, shotJSON, frameCam, FRAMES } from './shots.js';
 import { zip, storyboardPDF, canvasBlob } from './exports.js';
 
@@ -41,6 +43,12 @@ const cv = $('#cv');
 const orbitShot = new THREE.OrbitControls(engine.shotCam, cv); orbitShot.enableDamping = false; orbitShot.zoomSpeed = .6; orbitShot.rotateSpeed = .5; orbitShot.panSpeed = .6; orbitShot.screenSpacePanning = true;
 const orbitEdit = new THREE.OrbitControls(engine.editCam, cv); orbitEdit.enabled = false; orbitEdit.screenSpacePanning = true;
 const tc = new THREE.TransformControls(engine.editCam, cv); tc.setSize(.85); const tcH = tc.getHelper ? tc.getHelper() : tc; engine.helpers.add(tcH); tc.enabled = false;
+const pose = new PoseEditor({ engine, canvas: cv, setOrbit: (on) => { orbitShot.enabled = on && engine.view === 'shot'; orbitEdit.enabled = on && engine.view === 'stage'; tc.enabled = on && engine.view === 'stage' && !pose.on; },
+  onChange: () => { }, onCommit: () => { commit(); hudSoon(); } });
+const USERPOSES = 'lukuluku-stage-poses';
+const userPoses = () => { try { return JSON.parse(localStorage.getItem(USERPOSES) || '{}'); } catch (_) { return {}; } };
+function poseEditStart(id) { tc.detach(); tc.enabled = false; if (!pose.start(id)) return; renderInspector(); toast('Pose: click a dot. Pink rotates, amber moves a hand, foot or the hips'); }
+function poseEditStop() { if (!pose.on) return; pose.stop(); attachGizmo(); renderInspector(); }
 let lookT; const relight = () => { clearTimeout(lookT); lookT = setTimeout(() => engine.applyLook(), 90); };
 orbitShot.addEventListener('change', () => { doc.cam.pos = engine.shotCam.position.toArray(); doc.cam.target = orbitShot.target.toArray(); if (doc.cam.roll) engine.shotCam.rotateZ(doc.cam.roll * D2R); relight(); hudSoon(); });
 orbitShot.addEventListener('end', () => commit());
@@ -60,8 +68,9 @@ let down = null; cv.addEventListener('pointerdown', e => { down = { x: e.clientX
 cv.addEventListener('pointerup', e => { if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null; if (moved > 5 || tc.dragging) return;
   const r = cv.getBoundingClientRect(), dpr = cv.width / r.width, vp = engine.vp; const px = (e.clientX - r.left) * dpr, py = (r.bottom - e.clientY) * dpr;
   const nx = (px - vp.x) / vp.w * 2 - 1, ny = (py - vp.y) / vp.h * 2 - 1; if (Math.abs(nx) > 1 || Math.abs(ny) > 1) return;
+  if (pose.on && pose.pick(nx, ny)) return;
   select(engine.pick(nx, ny)); });
-function select(id) { engine.select(id); attachGizmo(); renderLists(); renderInspector(); if (id) showTab('insp'); }
+function select(id) { if (pose.on && pose.p && pose.p.id !== id) poseEditStop(); engine.select(id); attachGizmo(); renderLists(); renderInspector(); if (id) showTab('insp'); }
 
 /* ---------------- views ---------------- */
 function setView(v) { engine.view = v; $('#vShot').classList.toggle('on', v === 'shot'); $('#vStage').classList.toggle('on', v === 'stage');
@@ -114,7 +123,10 @@ function renderInspector() {
     const cur = CH.COSTUMES[d.costume]; const c1 = d.c1 || cur.d[0], c2 = d.c2 || cur.d[1];
     el.innerHTML = `<div class="sec"><h2>Person</h2>
       ${row('Name', `<input type="text" data-f="name" value="${esc(d.name)}">`)}
-      ${row('Pose', `<select data-f="pose">${opt(Object.entries(CH.POSES).map(([k, v]) => [k, v.label]), d.pose)}</select>`)}
+      ${row('Pose', `<select data-f="pose">${opt(Object.entries(CH.POSES).map(([k, v]) => [k, v.label]), d.poseEdit && d.poseEdit.label ? '' : d.pose)}${Object.keys(userPoses()).length ? `<optgroup label="My poses">${Object.entries(userPoses()).map(([k, v]) => `<option value="user:${esc(k)}"${d.poseEdit && d.poseEdit.label === v.label ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</optgroup>` : ''}</select>`)}
+      <div class="btns" style="margin:4px 0 8px"><button data-pa="edit" class="${pose.on && pose.p && pose.p.id === d.id ? 'on' : ''}" title="Rotate joints and drag hands, feet and hips">${pose.on && pose.p && pose.p.id === d.id ? 'Done posing' : 'Edit pose'}</button><button data-pa="mirror" title="Swap left and right">Mirror</button><button data-pa="reset" title="Back to the preset">Reset</button><button data-pa="save" title="Keep this pose in My poses">Save pose…</button></div>
+      ${row('Left hand', `<select data-f="hand" data-side="L">${opt(Object.entries(HANDS), (d.poseEdit && d.poseEdit.hands && d.poseEdit.hands.L) || 'relaxed')}</select>`)}
+      ${row('Right hand', `<select data-f="hand" data-side="R">${opt(Object.entries(HANDS), (d.poseEdit && d.poseEdit.hands && d.poseEdit.hands.R) || 'relaxed')}</select>`)}
       ${row('Looks at', `<select data-f="lookAt">${opt([['none', 'Their own direction'], ['camera', 'Into the lens'], ...others], d.lookAt)}</select>`)}
       ${row('Turn', `<input type="range" min="-180" max="180" step="1" data-f="rotY" value="${Math.round(((d.rotY + 540) % 360) - 180)}" aria-label="Turn">`)}
       ${row('Raise', `<input type="range" min="0" max="1.2" step=".01" data-f="y" value="${d.y || 0}" aria-label="Height above floor">`)}
@@ -168,10 +180,20 @@ $('#p-insp').addEventListener('input', e => { const t = e.target;
   } });
 $('#p-insp').addEventListener('change', e => { const t = e.target, f = t.dataset.f; if (t.dataset.env) { commit(); return; }
   const d = engine.find(engine.selected); if (!d) return;
-  if (d.age && ['pose', 'lookAt', 'age', 'sex', 'build', 'heritage', 'hair', 'headwear', 'facial', 'costume'].includes(f)) { d[f] = t.value; if (f === 'costume') { d.c1 = null; d.c2 = null; } engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); }
+  if (d.age && f === 'pose' && t.value.startsWith('user:')) { const up = userPoses()[t.value.slice(5)]; if (up) { d.pose = up.base; d.poseEdit = JSON.parse(JSON.stringify(up.edit)); d.poseEdit.label = up.label; } }
+  else if (d.age && f === 'pose') { d.pose = t.value; if (d.poseEdit) delete d.poseEdit.label; }
+  if (d.age && f === 'pose') { const g = engine.ents.get(d.id); if (g) { applyPose(g, d.pose); syncReal(g); } if (pose.on) pose.start(d.id); engine.applyLook(); renderLists(); renderInspector(); }
+  else if (d.age && f === 'hand') { d.poseEdit = d.poseEdit || { j: {}, hands: {} }; d.poseEdit.hands = Object.assign(d.poseEdit.hands || {}, { [t.dataset.side]: t.value }); const g = engine.ents.get(d.id); if (g) syncReal(g); }
+  else if (d.age && ['lookAt', 'age', 'sex', 'build', 'heritage', 'hair', 'headwear', 'facial', 'costume'].includes(f)) { d[f] = t.value; if (f === 'costume') { d.c1 = null; d.c2 = null; } engine.rebuild(d.id); if (pose.on) pose.start(d.id); else attachGizmo(); renderLists(); renderInspector(); }
   commit(); });
 $('#p-insp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = engine.find(engine.selected);
   if (b.dataset.sw && d) { d[b.dataset.sw] = b.dataset.v; engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); commit(); }
+  if (b.dataset.pa && d && d.age) {
+    if (b.dataset.pa === 'edit') { if (pose.on) poseEditStop(); else poseEditStart(d.id); return; }
+    if (!pose.on) pose.start(d.id);
+    if (b.dataset.pa === 'mirror') pose.mirror(); if (b.dataset.pa === 'reset') pose.reset();
+    if (b.dataset.pa === 'save') { const label = prompt('Name this pose (it is saved on this device under My poses):', (CH.POSES[d.pose]?.label || 'Pose') + ' – adjusted'); if (label) { const all = userPoses(); const id = 'p' + Date.now().toString(36); all[id] = { label, base: d.pose, edit: { j: d.poseEdit.j, hip: d.poseEdit.hip, hands: d.poseEdit.hands } }; localStorage.setItem(USERPOSES, JSON.stringify(all)); d.poseEdit.label = label; commit(); toast('Saved to My poses'); } }
+    if (b.dataset.pa !== 'edit' && !['mirror', 'reset'].includes(b.dataset.pa)) { } renderInspector(); return; }
   if (b.dataset.x === 'dup') duplicate(); if (b.dataset.x === 'del') del();
   if (b.dataset.x === 'focus' && d) { const h = engine.headPos(d); doc.cam.target = h.toArray(); doc.cam.focus = d.name; syncOrbit(); engine.applyLook(); renderCam(); commit(); setView('shot'); } });
 
@@ -382,10 +404,11 @@ if (start) PID = 1 + Math.max(0, ...start.people.map(p => +String(p.id).slice(1)
 const hashPreset = location.hash.slice(1); if (PRESETS[hashPreset]) start = newDoc(hashPreset);
 setDoc(start || newDoc('parlour'));
 let last = performance.now(), acc = 0, frames = 0, slow = 0;
-function frame(now) { requestAnimationFrame(frame); engine.render(now / 1000); frames++; acc += now - last; last = now;
+function frame(now) { requestAnimationFrame(frame); pose.place(); engine.render(now / 1000); frames++; acc += now - last; last = now;
   if (acc > 800) { const ms = acc / frames; $('#hudR').textContent = `${ms.toFixed(0)} ms · ${engine.vp ? engine.vp.w + '×' + engine.vp.h : ''}`; if (!FIXEDQ && ms > 60 && engine.quality > .45 && ++slow > 3) { engine.quality = engine.quality > .7 ? .66 : .45; $('#quality').value = String(engine.quality); slow = 0; toast('Dropped render quality to keep it smooth'); } acc = frames = 0; placeThirds(); } }
 requestAnimationFrame(frame);
 addEventListener('resize', () => { placeThirds(); });
 if (window.LUKULUKU_REPO) { const b = $('#backLab'); if (b) b.hidden = false; }
 (async () => { if (!window.claude?.use) return; downloads = await window.claude.use('downloads'); sample = await window.claude.use('sample'); $('#saveProj').hidden = !canSave(); renderAll(); })();
+if (FIXEDQ) window.__lk = { engine, pose, doc: () => doc, select, renderInspector };
 }

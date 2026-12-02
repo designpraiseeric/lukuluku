@@ -1,7 +1,7 @@
 /* Lukuluku Stage — shot analysis, prompts and coverage. */
 import * as THREE from './three.bundle.js';
 import { CATALOG as CAT } from './catalog.js';
-import { describe, POSES } from './characters.js';
+import { describe, POSES, poseWord } from './characters.js';
 import { OPTICS } from './engine.js';
 import { PRESETS } from './sets.js';
 
@@ -39,7 +39,7 @@ export function analyse(engine) {
     else if (p.lookAt && p.lookAt !== 'none') eyeline = `looking at ${p.lookAt}`;
     const xPos = v.x < -.5 ? 'on the left third of frame' : v.x < -.14 ? 'left of centre' : v.x > .5 ? 'on the right third of frame' : v.x > .14 ? 'right of centre' : 'in the centre of frame';
     const cut = vh.y > -1 ? (feet.clone().project(cam).y > -1 ? 'full figure in frame' : 'framed from the knees or thighs up') : (vc.y < -1 ? 'face only' : 'framed from the chest or waist up');
-    people.push({ p, visible: true, x: v.x, y: v.y, headFrac, dist, facing, eyeline, xPos, cut, pose: POSES[p.pose]?.word || 'standing' });
+    people.push({ p, visible: true, x: v.x, y: v.y, headFrac, dist, facing, eyeline, xPos, cut, pose: poseWord(p) || 'standing' });
   }
   const vis = people.filter(q => q.visible).sort((a, b) => a.dist - b.dist);
   const main = vis.find(q => fp && q.p.id === fp.id) || vis[0];
