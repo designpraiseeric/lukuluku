@@ -133,7 +133,7 @@ export function buildObject(o) {
     light.userData.base = S.on ? I : 0; light.userData.kind = L.kind; light.userData.film = S.film; light.userData.flicker = S.flicker; light.userData.on = S.on;
     g.add(light); g.userData.practical = light; g.userData.glowColor = col.clone(); g.userData.fixtureVisible = S.fixture;
   }
-  g.position.fromArray(o.pos); g.rotation.y = o.rotY || 0;
+  g.position.fromArray(o.pos); if (o.rot) g.rotation.set(o.rot[0], o.rot[1], o.rot[2], 'YXZ'); else g.rotation.y = o.rotY || 0;
   return g;
 }
 

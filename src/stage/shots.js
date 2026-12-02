@@ -137,7 +137,7 @@ export function coverage(engine, names) {
     const a = H[0], p = ppl[0]; const g = engine.ents.get(p.id); const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion); fwd.y = 0; fwd.normalize();
     const toCam = camP.clone().sub(a).setY(0).normalize(); const dir = toCam.dot(fwd) > -.2 ? toCam.clone().lerp(fwd, .5).normalize() : fwd;
     const at = (d, h, az = 0) => a.clone().addScaledVector(dir.clone().applyAxisAngle(up, az * D2R), d).setY(h);
-    const ar = parseFloat(doc.look.A); const dist = (O, size) => (g.userData.H / 7.5 / FRAMES[size]) / 2 / (24.89 / 2 / OPTICS[O].f / ar);
+    const ar = parseFloat(doc.look.A); const dist = (O, size) => (g.userData.H * g.scale.y / 7.5 / FRAMES[size]) / 2 / (24.89 / 2 / OPTICS[O].f / ar);
     out.push(mk(`Wide — ${p.name}`, at(dist('O2', 'WS'), a.y + .1, -12), a.clone().setY(a.y - .55), 'O2', p.name));
     out.push(mk(`Medium — ${p.name}`, at(dist('O1', 'MS'), a.y, -18), a.clone().setY(a.y - .2), 'O1', p.name));
     out.push(mk(`Close-up — ${p.name}`, at(dist('O6', 'CU'), a.y, -22), a.clone().setY(a.y - .02), 'O6', p.name));
@@ -148,7 +148,7 @@ export function coverage(engine, names) {
   }
   const [A, B] = ppl, a = H[0], b = H[1]; const mid = a.clone().lerp(b, .5); const ab = b.clone().sub(a).setY(0); const dAB = ab.length(); ab.normalize();
   let n = new THREE.Vector3().crossVectors(up, ab).normalize(); if (camP.clone().sub(mid).dot(n) < 0) n.negate(); // stay on the current side of the 180° line
-  const ar = parseFloat(doc.look.A); const dist = (O, size) => { const tanV = 24.89 / 2 / OPTICS[O].f / ar; return (engine.ents.get(A.id).userData.H / 7.5 / FRAMES[size]) / 2 / tanV; };
+  const ar = parseFloat(doc.look.A); const dist = (O, size) => { const tanV = 24.89 / 2 / OPTICS[O].f / ar; return (engine.ents.get(A.id).userData.H * engine.ents.get(A.id).scale.y / 7.5 / FRAMES[size]) / 2 / tanV; };
   const two = (O, size) => { const tanH = 24.89 / 2 / OPTICS[O].f; return Math.max(dist(O, size), (dAB + .8) / 2 / tanH * 1.1); };
   const eye = (a.y + b.y) / 2;
   out.push(mk(`Master wide`, mid.clone().addScaledVector(n, two('O2', 'WS')).setY(eye + .1), mid.clone().setY(eye - .45), 'O2', A.name));
@@ -174,7 +174,7 @@ export function frameCam(engine, names, size = 'MS', O = 'O1', az = 0, el = 0, a
   if (ppl.length > 1) { const ab = heads[heads.length - 1].clone().sub(heads[0]).setY(0).normalize(); let n = new THREE.Vector3().crossVectors(up, ab); if (n.dot(dir) < 0 || dir.length() < .3 && n.z < 0) n.negate(); dir = dir.length() < .6 ? n : dir.normalize().lerp(n, .5); }
   dir.setY(0).normalize().applyAxisAngle(up, az * D2R);
   const ar = parseFloat(doc.look.A), f = OPTICS[O].f; const tanH = SENSOR_W_HALF / f, tanV = tanH / ar;
-  const H = engine.ents.get(ppl[0].id).userData.H; const headH = H / 7.5;
+  const H = engine.ents.get(ppl[0].id).userData.H * engine.ents.get(ppl[0].id).scale.y; const headH = H / 7.5;
   const Fh = headH / FRAMES[size]; let d = Fh / 2 / tanV;
   if (ppl.length > 1) { const spread = Math.max(...heads.map(h => h.clone().sub(c).setY(0).length())) * 2 + .7; d = Math.max(d, spread / 2 / tanH * 1.12); }
   const eye = c.y; const tgtY = ['ECU', 'CU'].includes(size) ? eye - Fh * .06 : ['WS', 'EWS'].includes(size) ? Math.max(eye - Fh * .3, Fh * .45) : eye - Fh * (1 / 6);
