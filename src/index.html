@@ -5,27 +5,35 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Lukuluku — film look lab</title>
 <style>
+@font-face{font-family:"DesignPraise Sans";src:url("fonts/DesignPraiseSans.woff2") format("woff2");font-weight:1 1000;font-display:swap}
+@font-face{font-family:"Google Sans Code";src:url("fonts/GoogleSansCode.woff2") format("woff2");font-weight:300 800;font-display:swap}
 :root{
-  --bg:#0e0e0f; --panel:#161617; --line:#2a2a2c; --text:#e8e6e3; --dim:#8d8a86; --accent:#d9a441; --accent2:#3d3a35;
-  --font: ui-sans-serif, -apple-system, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  /* Lukuluku brand (2 Dec 2026): darkroom neutrals so the chrome never tints the eye; magenta (DesignPraise EE Film & Video) for fills,
+     orchid for magenta text, amber keyframe diamond as the one signal; violet only in "by DesignPraise". */
+  --bg:#0f0f10; --panel:#18181a; --line:#2c2c30; --text:#ededed; --dim:#a3a3a8; --accent:#d903ee; --ink:#f08cff; --signal:#ffa800; --accent2:#232326;
+  --font: "DesignPraise Sans",ui-sans-serif,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono: "Google Sans Code",ui-monospace,"SF Mono",Menlo,monospace;
 }
 *{box-sizing:border-box}
+.brand{display:flex;align-items:center;gap:10px;margin:0;white-space:nowrap}.brand .mark{width:40px;height:20px;color:var(--text);flex:none}.brand b{font-size:19px;font-weight:800;letter-spacing:-.03em}.brand small{font-size:11.5px;color:var(--dim);font-weight:400}.brand small i{font-style:normal;color:#a57bff}.lc{font-family:var(--mono)}.lc em{font-style:normal;color:var(--signal);font-size:.62em;margin:0 .35em;vertical-align:.18em}
+
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 var(--font)}
 .app{display:grid;grid-template-columns:330px 1fr 300px;grid-template-rows:48px 1fr auto;height:100vh}
 header{grid-column:1/4;display:flex;align-items:center;gap:18px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-header h1{font-size:15px;font-weight:700;letter-spacing:.06em;margin:0;text-transform:uppercase;white-space:nowrap}
+header h1{margin:0}
 header h1 small{font-weight:400;color:var(--dim);letter-spacing:.04em;text-transform:none;font-size:11.5px;margin-left:8px}
 .hbtns{display:flex;gap:8px;align-items:center}
-header .code{font-family:var(--mono);color:var(--accent);font-size:12px}
+header .code{font-family:var(--mono);color:var(--text);font-size:13px}
 header .spacer{flex:1}
+header button{white-space:nowrap;font-size:12.5px;padding:5px 9px}.hbtns{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+@media (max-width:1600px){.brand small{display:none}}
 button{font:inherit;color:var(--text);background:var(--accent2);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
 button:hover{border-color:#555}
-button.on{background:var(--accent);color:#111;border-color:var(--accent)}
+button.on{background:var(--accent);color:#0f0f10;border-color:var(--accent);font-weight:600}
 aside{overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:10px 14px 30px}
 .axis{margin:14px 0 4px}
 .axis h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 6px;display:flex;justify-content:space-between}
-.axis h2 span{font-family:var(--mono);color:var(--accent);letter-spacing:0}
+.axis h2 span{font-family:var(--mono);color:var(--ink);letter-spacing:0}
 .opts{display:flex;flex-wrap:wrap;gap:4px}
 .opts button{padding:4px 7px;font-size:12px}
 .note{font-size:11.5px;color:var(--dim);margin-top:6px;min-height:2.6em}
@@ -46,7 +54,7 @@ footer .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spac
 .right h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:14px 0 8px;display:flex;justify-content:space-between;align-items:center}
 .right h2 button{font-size:10.5px;padding:2px 7px;text-transform:none;letter-spacing:0}
 .sl{display:grid;grid-template-columns:78px 1fr 40px;gap:6px;align-items:center;margin:3px 0;font-size:11.5px;color:var(--dim)}
-.sl input[type=range]{width:100%;accent-color:var(--accent)}
+.sl input[type=range]{width:100%;accent-color:#bdbdc2}
 .sl .v{font-family:var(--mono);font-size:10.5px;text-align:right;color:var(--text);cursor:pointer}
 #curve{width:100%;aspect-ratio:1/1;background:#0b0b0c;border:1px solid var(--line);border-radius:4px;cursor:crosshair;touch-action:none;display:block}
 .chs{display:flex;gap:4px;margin:6px 0}
@@ -63,23 +71,23 @@ footer .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spac
 .wh{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:var(--dim)}
 .wh canvas{width:112px;height:112px;cursor:crosshair;touch-action:none}
 .wh .mini{display:grid;grid-template-columns:24px 1fr;gap:4px;align-items:center;width:100%}
-.wh input[type=range]{width:100%;accent-color:var(--accent)}
+.wh input[type=range]{width:100%;accent-color:#bdbdc2}
 .scope{width:100%;background:#050505;border:1px solid var(--line);border-radius:4px;display:block;margin-bottom:6px}
 .scope.sq{width:60%;margin:0 auto 4px;aspect-ratio:1/1}
 .note2{font-size:10.5px;color:var(--dim);margin-top:4px;line-height:1.4}
 .comp{display:grid;gap:4px;margin:6px 0 8px}
-.comp .tag{font-size:10px;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+.comp .tag{font-size:10px;color:var(--ink);text-transform:uppercase;letter-spacing:.06em}
 .comp select,.comp input{background:#0b0b0c;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:5px 6px;font:11.5px var(--font);width:100%}
 .view{position:relative}.splitline{position:absolute;top:0;bottom:22px;width:2px;background:var(--accent);pointer-events:none}
-.toast{position:fixed;bottom:60px;right:20px;background:var(--accent);color:#111;padding:8px 12px;border-radius:6px;opacity:0;transition:opacity .3s}
+.toast{position:fixed;bottom:60px;right:20px;background:var(--accent);color:#0f0f10;font-weight:600;padding:8px 12px;border-radius:6px;opacity:0;transition:opacity .3s}
 .toast.show{opacity:1}
 button:disabled{cursor:not-allowed}
 .opts button.soon{opacity:.36;border-style:dashed}
-.cap .orb{color:var(--accent);opacity:.8;margin-left:10px;font-size:11px}
-.opts button i{font-style:normal;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);margin-left:4px;vertical-align:1px}
+.cap .orb{color:var(--ink);opacity:.8;margin-left:10px;font-size:11px}
+.opts button i{font-style:normal;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink);margin-left:4px;vertical-align:1px}
 .axis.na .opts{opacity:.45}
-.empty.soonc{border:1px dashed #5a4a2a;border-radius:4px;background:#14110b;color:#cdbf9f;aspect-ratio:2/1;display:flex;flex-direction:column;justify-content:center;gap:6px}
-.empty.soonc b{color:var(--accent);text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+.empty.soonc{border:1px dashed #4a3550;border-radius:4px;background:#141216;color:#c9c9cd;aspect-ratio:2/1;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.empty.soonc b{color:var(--ink);text-transform:uppercase;letter-spacing:.08em;font-size:11px}
 .urow{display:none;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:11.5px;color:var(--dim)}
 .urow.on{display:flex}
 .urow select{background:var(--accent2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;max-width:100%}
@@ -87,12 +95,12 @@ button:disabled{cursor:not-allowed}
 .modal[hidden]{display:none}
 .mbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;max-width:620px;width:100%;max-height:88vh;overflow:auto;padding:20px 22px;position:relative;line-height:1.55}
 .mbox h2{margin:0 0 2px;font-size:18px;letter-spacing:.06em;text-transform:uppercase}
-.mbox h3{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);margin:18px 0 6px}
-.mbox p,.mbox li{color:#cfcac3;font-size:13px}.mbox ul{padding-left:18px;margin:4px 0}
-.mbox a{color:var(--accent)}
+.mbox h3{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink);margin:18px 0 6px}
+.mbox p,.mbox li{color:#c9c9cd;font-size:13px}.mbox ul{padding-left:18px;margin:4px 0}
+.mbox a{color:var(--ink)}
 .mclose{position:absolute;top:12px;right:12px}
 .fatal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;background:var(--bg);z-index:99;font-size:15px;line-height:1.6}
-#offbar{position:fixed;top:0;left:0;right:0;z-index:70;background:#3a2a12;color:#f4e2c0;font-size:12px;text-align:center;padding:calc(5px + env(safe-area-inset-top)) 12px 5px;transform:translateY(-110%);transition:transform .25s}
+#offbar{position:fixed;top:0;left:0;right:0;z-index:70;background:#2a1430;color:#f6d8fb;font-size:12px;text-align:center;padding:calc(5px + env(safe-area-inset-top)) 12px 5px;transform:translateY(-110%);transition:transform .25s}
 #offbar.on{transform:none}
 .tabs{display:none}
 @media (max-width:900px){
@@ -128,7 +136,7 @@ button:disabled{cursor:not-allowed}
 <body>
 <div class="app">
   <header>
-    <h1>Lukuluku<small>film look lab</small></h1>
+    <h1 class="brand" title="Lukuluku, a film look lab by DesignPraise"><svg class="mark" viewBox="-120 -60 240 120" aria-hidden="true"><path d="M -28.4 -35.2 A46 46 0 1 0 -12 0 A12 12 0 0 1 12 0 A46 46 0 1 1 28.4 35.2" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><polygon points="72,-24 80,-16 72,-8 64,-16" fill="#ffa800"/></svg><b>lukuluku</b><small>film look lab · by <i>DesignPraise</i></small></h1>
     <span class="code" id="code">—</span>
     <span class="spacer"></span>
     <div class="hbtns">
@@ -461,7 +469,7 @@ function refreshSide(){
   d.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.id===STATE[k]));
   const v=tables[k][STATE[k]]; d.querySelector('.note').innerHTML=`<b>${v.name}</b>${v.recipe?' — '+v.recipe:''}${v.ref?'<br><i>'+v.ref+'</i>':''}`;});
  $('#sceneNote').textContent=STATE.scenes.map(id=>sceneById(id).name).join(' · ');
- $('#code').textContent=lookCode(STATE);
+ $('#code').innerHTML=lookCode(STATE).split('·').join('<em>◆</em>'); $('#code').classList.add('lc');
 }
 let renderToken=0;
 async function refresh(){
@@ -514,7 +522,7 @@ document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{STATE.mod
 $('#exportBtn').onclick=()=>{
  const cs=[...document.querySelectorAll('#main canvas')]; if(!cs.length) return;
  const cols=cs.length>1?2:1, w=cs[0].width/(cs.length>1?2:1), h=w/2, rows=Math.ceil(cs.length/cols), lab=28;
- const out=document.createElement('canvas'); out.width=w*cols; out.height=(h+lab)*rows; const x=out.getContext('2d'); x.fillStyle='#0e0e0f'; x.fillRect(0,0,out.width,out.height);
+ const out=document.createElement('canvas'); out.width=w*cols; out.height=(h+lab)*rows; const x=out.getContext('2d'); x.fillStyle='#0f0f10'; x.fillRect(0,0,out.width,out.height);
  const caps=[...document.querySelectorAll('#main .cap')];
  cs.forEach((c,i)=>{const cx=(i%cols)*w, cy=Math.floor(i/cols)*(h+lab); x.drawImage(c,cx,cy,w,h); x.fillStyle='#bbb'; x.font='14px monospace'; x.fillText(caps[i].innerText.replace(/\n/g,'   ').replace('✕',''),cx+8,cy+h+19);});
  const fname='lukuluku_'+lookCode(STATE).replace(/·/g,'_')+'.png';
@@ -704,7 +712,7 @@ function hueTexture(G){
  G=ensureGradeShape(G); const key=JSON.stringify([G.curve.hvh,G.curve.hvs]); if(hueCache.key===key) return hueCache.tex;
  const H=evalCurve(G.curve.hvh), S=evalCurve(G.curve.hvs); const data=new Float32Array(1024);
  for(let k=0;k<256;k++){data[4*k]=H[k]; data[4*k+1]=S[k]; data[4*k+3]=1;} return makeTex1D(data,hueCache,key); }
-const CH_COL={m:'#e8e6e3',r:'#e0574f',g:'#55c46b',b:'#4f8ff0',hvh:'#e8e6e3',hvs:'#e8e6e3'};
+const CH_COL={m:'#ededed',r:'#e0574f',g:'#55c46b',b:'#4f8ff0',hvh:'#ededed',hvs:'#ededed'};
 function drawCurve(){
  const cv=$('#curve'), x=cv.getContext('2d'), W=cv.width, H=cv.height; const hue=curCh.startsWith('hv');
  x.clearRect(0,0,W,H);
@@ -718,7 +726,7 @@ function drawCurve(){
   x.beginPath(); for(let k=0;k<256;k++){const px=k/255*W, py=H-ys[k]*H; k?x.lineTo(px,py):x.moveTo(px,py);} x.stroke(); }
  x.globalAlpha=1; x.fillStyle=CH_COL[curCh];
  for(const [px,py] of STATE.G.curve[curCh]){x.beginPath();x.arc(px*W,H-py*H,9,0,7);x.fill();}
- x.fillStyle='#8d8a86'; x.font='20px sans-serif';
+ x.fillStyle='#a3a3a8'; x.font='20px sans-serif';
  if(curCh==='hvh') x.fillText('↑ shift hue   ↓ shift back',12,26); if(curCh==='hvs') x.fillText('↑ more saturated   ↓ less',12,26);
 }
 function initCurve(){
@@ -752,7 +760,7 @@ async function renderView(j){
 function compositeSplit(j){
  const c=j.canvas, W=j.after.width, H=j.after.height; c.width=W; c.height=H; const x=c.getContext('2d');
  x.drawImage(j.after,0,0); const sx=Math.round(W*STATE.split.x); x.drawImage(j.before,0,0,sx,H,0,0,sx,H);
- x.fillStyle='#d9a441'; x.fillRect(sx-1,0,3,H); x.font=`${Math.round(H/28)}px sans-serif`; x.fillStyle='rgba(255,255,255,.85)';
+ x.fillStyle='#d903ee'; x.fillRect(sx-1,0,3,H); x.font=`${Math.round(H/28)}px sans-serif`; x.fillStyle='rgba(255,255,255,.85)';
  x.fillText('BEFORE',Math.max(8,sx-H/4.2),H/16); x.fillText('AFTER',sx+12,H/16);
  if(!c._split){ c._split=true; let d=false; const mv=e=>{if(!d||!STATE.split.on||!j.after)return; const r=c.getBoundingClientRect(); STATE.split.x=Math.min(.98,Math.max(.02,(e.clientX-r.left)/r.width)); (window.CURJOBS||[]).forEach(k=>k.after&&k.canvas.isConnected&&compositeSplit(k));};
    c.addEventListener('pointerdown',e=>{if(!STATE.split.on)return; d=true; c.setPointerCapture(e.pointerId); mv(e);}); c.addEventListener('pointermove',mv); c.addEventListener('pointerup',()=>d=false); }
@@ -1013,7 +1021,7 @@ function openAbout(){
  <li>Export a <b>.cube LUT</b> for Resolve or Premiere, or a <b>prompt</b> for Midjourney, Veo, Runway or Kling.</li>
  <li>Keys: 1–8 pick an axis, ← → step through it, P pins, Ctrl/⌘+Z undoes.</li></ul>
  <h3>Coming in future updates</h3><ul>${(CAT.roadmap||[]).map(r=>`<li>${r}</li>`).join('')}</ul>
- <p style="color:var(--dim);font-size:12px">${isLive()?'Live 3D covers every option. In Plates mode, options':'Options'} marked <i style="font-style:normal;color:var(--accent)">soon</i> or dashed are waiting on renders: ${n} of ${total} catalog plates are rendered so far.</p>
+ <p style="color:var(--dim);font-size:12px">${isLive()?'Live 3D covers every option. In Plates mode, options':'Options'} marked <i style="font-style:normal;color:var(--ink)">soon</i> or dashed are waiting on renders: ${n} of ${total} catalog plates are rendered so far.</p>
  <div id="offlineBox"></div>
  <h3>Companion</h3><p>For the theory behind these choices (colour psychology, palettes, auteurs), see <a href="https://designpraiseeric.github.io/chroma-encyclopedia/" target="_blank" rel="noopener">Colored Lens</a>.</p>
  <h3>Credits</h3><p style="font-size:12px;color:var(--dim)">${CAT.credits||''}</p>`;

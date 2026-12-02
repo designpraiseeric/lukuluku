@@ -21,7 +21,7 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
       - name: App icons and splash
-        run: npx capacitor-assets generate --android --iconBackgroundColor '#0e0e0f' --iconBackgroundColorDark '#0e0e0f' --splashBackgroundColor '#0e0e0f' --splashBackgroundColorDark '#0e0e0f'
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#d903ee' --iconBackgroundColorDark '#d903ee' --splashBackgroundColor '#0f0f10' --splashBackgroundColorDark '#0f0f10'
       - name: Sync web build and plugins
         run: npx cap sync android
       - name: Version

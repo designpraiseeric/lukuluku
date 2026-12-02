@@ -9,11 +9,11 @@ shutil.copytree(S,W,ignore=shutil.ignore_patterns('.*','*.md'))
 os.makedirs(f'{W}/icons',exist_ok=True)
 for f in ('pwa-192.png','pwa-512.png','pwa-maskable-512.png','apple-touch-icon.png','favicon.png'): shutil.copy(f'{A}/{f}',f'{W}/icons/{f}')
 h=open(f'{W}/index.html',encoding='utf-8').read()
-head='''<meta name="theme-color" content="#0e0e0f"><meta name="color-scheme" content="dark"><meta name="description" content="Lukuluku: a film look lab. See lighting, lenses, film stocks and grades on real faces before you shoot or prompt.">
+head='''<meta name="theme-color" content="#0f0f10"><meta name="color-scheme" content="dark"><meta name="description" content="Lukuluku: a film look lab. See lighting, lenses, film stocks and grades on real faces before you shoot or prompt.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Lukuluku">'''
 h=h.replace('<title>',head+'\n<title>',1); open(f'{W}/index.html','w',encoding='utf-8').write(h)
-json.dump({"name":"Lukuluku: film look lab","short_name":"Lukuluku","description":"See lighting, lenses, atmosphere, film stocks and grades on real faces before you shoot or prompt.","start_url":"./","scope":"./","display":"standalone","orientation":"any","background_color":"#0e0e0f","theme_color":"#0e0e0f","categories":["photo","productivity","education"],
+json.dump({"name":"Lukuluku: film look lab","short_name":"Lukuluku","description":"See lighting, lenses, atmosphere, film stocks and grades on real faces before you shoot or prompt.","start_url":"./","scope":"./","display":"standalone","orientation":"any","background_color":"#0f0f10","theme_color":"#0f0f10","categories":["photo","productivity","education"],
  "icons":[{"src":"icons/pwa-192.png","sizes":"192x192","type":"image/png"},{"src":"icons/pwa-512.png","sizes":"512x512","type":"image/png"},{"src":"icons/pwa-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]},open(f'{W}/manifest.webmanifest','w'),indent=1)
 # service worker: app shell precached (versioned); plates and LUTs cached as they are opened (cache-first)
 files=[];heavy=[]
