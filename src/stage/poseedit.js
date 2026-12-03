@@ -40,9 +40,9 @@ export class PoseEditor {
   buildDots() {
     this.dots.clear(); const H = this.root.userData.H;
     const mk = (k, mat, r) => { const m = new THREE.Mesh(this.geo, mat); m.scale.setScalar(r * H); m.userData.joint = k; m.renderOrder = 999; this.dots.add(m); return m; };
-    for (const k of ROT) if (!IK[k]) mk(k, this.matRot, .014);
-    for (const k of Object.keys(IK)) mk(k, this.matIK, .019);
-    mk('hips', this.matIK, .022);
+    for (const k of ROT) if (!IK[k]) mk(k, this.matRot, .02);
+    for (const k of Object.keys(IK)) mk(k, this.matIK, .026);
+    mk('hips', this.matIK, .03);
   }
   place() {   // keep the dots on the joints (called every frame while editing)
     if (!this.on || !this.root) return; this.root.updateMatrixWorld(true); const J = this.root.userData.J;

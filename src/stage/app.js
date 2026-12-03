@@ -74,7 +74,7 @@ const orbitShot = new THREE.OrbitControls(engine.shotCam, cv); orbitShot.enableD
 const orbitEdit = new THREE.OrbitControls(engine.editCam, cv); orbitEdit.enabled = false; orbitEdit.screenSpacePanning = true;
 const tc = new THREE.TransformControls(engine.editCam, cv); tc.setSize(.85); const tcH = tc.getHelper ? tc.getHelper() : tc; engine.helpers.add(tcH); tc.enabled = false;
 const pose = new PoseEditor({ engine, canvas: cv, setOrbit: (on) => { orbitShot.enabled = on && engine.view === 'shot'; orbitEdit.enabled = on && engine.view === 'stage'; tc.enabled = on && engine.view === 'stage' && !pose.on; },
-  onChange: () => { }, onCommit: () => { commit(); hudSoon(); } });
+  onChange: () => renderInspector(), onCommit: () => { commit(); hudSoon(); renderInspector(); } });
 const USERPOSES = 'lukuluku-stage-poses';
 const userPoses = () => { try { return JSON.parse(localStorage.getItem(USERPOSES) || '{}'); } catch (_) { return {}; } };
 function poseEditStart(id, quiet) { tc.detach(); tc.enabled = false; if (!pose.start(id)) return; renderInspector(); if (!quiet) toast('Pose: click a dot. Pink rotates, amber moves a hand, foot or the hips · Esc to finish'); }
@@ -130,7 +130,7 @@ $('#tools').addEventListener('click', e => { const b = e.target.closest('button'
 
 /* ---------------- lists ---------------- */
 function renderLists() {
-  $('#castList').innerHTML = doc.people.map(p => `<div class="it ${engine.selected === p.id ? 'on' : ''}" data-id="${p.id}" tabindex="0"><span class="sw" style="background:${CH.SKIN.find(s => s.id === p.skin)?.hex}"></span>${esc(p.name)}<small>${esc(CH.POSES[p.pose]?.label || '')}</small></div>`).join('') || '<div class="note">No people yet.</div>';
+  $('#castList').innerHTML = doc.people.map(p => `<div class="it ${engine.selected === p.id ? 'on' : ''}" data-id="${p.id}" tabindex="0"><span class="sw" style="background:${CH.SKIN.find(s => s.id === p.skin)?.hex}"></span>${esc(p.name)}<small>${esc(CH.poseLabel(p))}</small></div>`).join('') || '<div class="note">No people yet.</div>';
   const lightRow = o => { const S = lightState(o); return `<div class="it ${engine.selected === o.id ? 'on' : ''}" data-id="${o.id}" tabindex="0"><span class="sw" style="background:${S.on ? '#' + (S.K ? kelvinRGB(S.K).getHexString() : new THREE.Color(KIT[o.type].light.color).getHexString()) : '#2c2c30'};border-radius:50%;box-shadow:${S.on ? '0 0 6px rgba(255,200,120,.7)' : 'none'}"></span>${esc(o.label || KIT[o.type].label)}<small>${S.film ? 'film light · ' : ''}${S.on ? 'on' : 'off'}</small><button class="lt" data-toggle="${o.id}" title="${S.on ? 'Switch off' : 'Switch on'}" aria-label="${S.on ? 'Switch off' : 'Switch on'}">${S.on ? '◉' : '○'}</button></div>`; };
   $('#lightList').innerHTML = doc.objects.filter(o => isLight(o.type)).map(lightRow).join('') || '<div class="note">No lights yet. Practicals are lamps, screens and candles in the shot; film lights stay off camera.</div>';
   $('#setList').innerHTML = doc.objects.filter(o => !isLight(o.type)).map(o => `<div class="it ${engine.selected === o.id ? 'on' : ''}" data-id="${o.id}" tabindex="0"><span class="sw" style="background:${esc(o.color)};border-radius:3px"></span>${esc(o.label || KIT[o.type].label)}${KIT[o.type].light ? '<small>light</small>' : ''}</div>`).join('');
@@ -156,6 +156,53 @@ function duplicate() { const d = engine.find(engine.selected); if (!d) return; c
 function del() { const id = engine.selected; if (!id) return; const d = engine.find(id); doc.people = doc.people.filter(p => p.id !== id); doc.objects = doc.objects.filter(o => o.id !== id);
   if (d?.age) for (const p of doc.people) if (p.lookAt === d.name) p.lookAt = 'none'; engine.remove(id); attachGizmo(); commit(); renderLists(); renderInspector(); }
 
+
+/* ---------------- pose section: body pose + arm / torso / head layers + joint sliders ---------------- */
+const JOINTS = [['head', 'Head'], ['neck', 'Neck'], ['chest', 'Chest'], ['spine', 'Waist'], ['hips', 'Hips'], ['uaL', 'L shoulder'], ['faL', 'L elbow'], ['handL', 'L hand'], ['uaR', 'R shoulder'], ['faR', 'R elbow'], ['handR', 'R hand'], ['thL', 'L hip'], ['shL', 'L knee'], ['footL', 'L foot'], ['thR', 'R hip'], ['shR', 'R knee'], ['footR', 'R foot']];
+const IKJ = new Set(['handL', 'handR', 'footL', 'footR']);
+const AXES = [['Bend', 0], ['Twist', 1], ['Side', 2]];
+function jointEuler(d, k) { const q = d.poseEdit && d.poseEdit.j && d.poseEdit.j[k]; if (!q) return [0, 0, 0]; const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(...q), k.startsWith('fa') ? 'YXZ' : 'XYZ'); return [e.x, e.y, e.z].map(v => Math.round(v / D2R)); }
+function poseSection(d) {
+  const L = d.layers || {}, editing = pose.on && pose.p && pose.p.id === d.id, mine = userPoses();
+  const both = L.armL === L.armR ? (L.armL || '') : '~';
+  const arms = (v, attr) => `<select ${attr}><option value="">From the body pose</option>${both === '~' && attr.includes('both') ? '<option value="~" selected>Different each side</option>' : ''}${opt(Object.entries(CH.ARMS).map(([k, a]) => [k, a.label]), v)}</select>`;
+  const lay = (f, lib, v) => `<select data-layer="${f}"><option value="">From the body pose</option>${opt(Object.entries(lib).map(([k, a]) => [k, a.label]), v || '')}</select>`;
+  const hand = (side) => `<select data-f="hand" data-side="${side}"><option value="">Automatic</option>${opt(Object.entries(HANDS), (d.poseEdit && d.poseEdit.hands && d.poseEdit.hands[side]) || '')}</select>`;
+  let joint = '';
+  if (editing) { const k = pose.joint;
+    joint = `<div class="jchips" role="group" aria-label="Joint">${JOINTS.map(([j, l]) => `<button data-joint="${j}" class="${k === j ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    if (k && !IKJ.has(k) && k !== 'hips') { const e = jointEuler(d, k); joint += AXES.map(([n, i]) => row(n, `<input type="range" min="-180" max="180" step="1" data-jx="${i}" value="${e[i]}" aria-label="${n}"> <span class="code">${e[i]}°</span>`)).join('') + `<div class="hint">Turns the ${JOINTS.find(x => x[0] === k)[1].replace(/^L /, 'left ').replace(/^R /, 'right ').toLowerCase()} away from where the pose puts it. Drag the rings in the view for free rotation.</div>`; }
+    else if (k === 'hips') { const h = (d.poseEdit && d.poseEdit.hip) || [0, 0, 0]; joint += [['Sideways', 0], ['Up / down', 1], ['Forward / back', 2]].map(([n, i]) => row(n, `<input type="range" min="-60" max="60" step="1" data-hx="${i}" value="${Math.round(h[i] * 100)}" aria-label="${n}"> <span class="code">${Math.round(h[i] * 100)} cm</span>`)).join(''); }
+    else if (k) joint += `<div class="hint">Drag the arrows in the view: the arm or leg bends itself to follow the ${k.startsWith('hand') ? 'hand' : 'foot'}.</div>`;
+    else joint += `<div class="hint">Pick a joint above, or tap a dot on the person.</div>`; }
+  return `<div class="sec"><h2>Pose</h2>
+    ${row('Body', `<select data-f="pose">${opt(Object.entries(CH.POSES).map(([k, v]) => [k, v.label]), d.poseEdit && d.poseEdit.label ? '' : d.pose)}${Object.keys(mine).length ? `<optgroup label="My poses">${Object.entries(mine).map(([k, v]) => `<option value="user:${esc(k)}"${d.poseEdit && d.poseEdit.label === v.label ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</optgroup>` : ''}</select>`)}
+    ${row('Both arms', arms(both === '~' ? '~' : both, 'data-layer="both"'))}
+    ${row('Left arm', arms(L.armL || '', 'data-layer="armL"'))}
+    ${row('Right arm', arms(L.armR || '', 'data-layer="armR"'))}
+    ${row('Torso', lay('torso', CH.TORSO, L.torso))}
+    ${row('Head', lay('head', CH.HEADS, L.head))}
+    ${row('Left hand', hand('L'))}${row('Right hand', hand('R'))}
+    <div class="btns" style="margin:6px 0 4px"><button data-pa="edit" class="${editing ? 'on' : ''}" title="Fine-tune single joints with sliders or by dragging (P)">${editing ? 'Done with joints' : 'Adjust joints…'}</button><button data-pa="mirror" title="Swap left and right">Mirror</button><button data-pa="reset" title="Back to the body pose: clears arm, torso and head choices and joint tweaks (Shift+R)">Reset pose</button><button data-pa="save" title="Keep this pose in My poses">Save pose…</button></div>
+    ${joint}</div>`;
+}
+const LAYER_J = { armL: ['uaL', 'faL', 'handL'], armR: ['uaR', 'faR', 'handR'], torso: ['spine', 'chest'], head: ['head', 'neck'] };
+function repose(d, label) { engine.rebuild(d.id); if (pose.on && pose.p && pose.p.id === d.id) { const j = pose.joint; pose.stop(); pose.start(d.id); if (j) pose.selectJoint(j); } attachGizmo(); renderLists(); renderInspector(); commit(label); }
+function setLayer(d, f, v) { d.layers = d.layers || {}; const fields = f === 'both' ? ['armL', 'armR'] : [f]; if (v === '~') return;
+  for (const x of fields) { if (v) d.layers[x] = v; else delete d.layers[x];
+    if (d.poseEdit) { for (const j of LAYER_J[x]) if (d.poseEdit.j) delete d.poseEdit.j[j]; if (x.startsWith('arm') && d.poseEdit.hands) delete d.poseEdit.hands[x.slice(3)]; delete d.poseEdit.label; } }
+  if (!Object.keys(d.layers).length) delete d.layers;
+  repose(d, d.name + ' posed'); }
+const SWAP = { twistL: 'twistR', twistR: 'twistL', sideL: 'sideR', sideR: 'sideL', tiltL: 'tiltR', tiltR: 'tiltL', turnL: 'turnR', turnR: 'turnL' };
+function mirrorPose(d) { const L = d.layers; if (L) { [L.armL, L.armR] = [L.armR, L.armL]; for (const k of ['armL', 'armR']) if (!L[k]) delete L[k]; if (SWAP[L.torso]) L.torso = SWAP[L.torso]; if (SWAP[L.head]) L.head = SWAP[L.head]; }
+  const E = d.poseEdit; if (E) { const j = {}; for (const [k, q] of Object.entries(E.j || {})) j[k.endsWith('L') ? k.slice(0, -1) + 'R' : k.endsWith('R') ? k.slice(0, -1) + 'L' : k] = [q[0], -q[1], -q[2], q[3]]; E.j = j; if (E.hip) E.hip = [-E.hip[0], E.hip[1], E.hip[2]]; E.hands = { L: (E.hands || {}).R, R: (E.hands || {}).L }; }
+  repose(d, d.name + ' mirrored'); }
+function resetPose(d) { delete d.layers; delete d.poseEdit; repose(d, d.name + ' pose reset'); toast('Pose reset to the body pose'); }
+function jointSlide(d, t) { const k = pose.joint, root = pose.root, J = root.userData.J; d.poseEdit = d.poseEdit || { j: {}, hands: {} }; d.poseEdit.j = d.poseEdit.j || {}; delete d.poseEdit.label;
+  if (t.dataset.hx !== undefined) { const h = d.poseEdit.hip || [0, 0, 0]; h[+t.dataset.hx] = +t.value / 100; d.poseEdit.hip = h; applyPose(root, d.pose); t.nextElementSibling.textContent = t.value + ' cm'; }
+  else { const vals = [...t.closest('.sec').querySelectorAll('[data-jx]')].map(x => +x.value * D2R); const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(vals[0], vals[1], vals[2], k.startsWith('fa') ? 'YXZ' : 'XYZ'));
+    J[k].quaternion.copy(root.userData.presetQ[k]).multiply(q); d.poseEdit.j[k] = [q.x, q.y, q.z, q.w].map(v => +v.toFixed(5)); t.nextElementSibling.textContent = t.value + '°'; }
+  syncReal(root); pose.place(); engine.dirty = true; hudSoon(); }
 /* ---------------- inspector ---------------- */
 const opt = (pairs, v) => pairs.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
 const row = (l, h) => `<div class="row"><label>${l}</label><div>${h}</div></div>`;
@@ -168,16 +215,12 @@ function renderInspector() {
     const cur = CH.COSTUMES[d.costume]; const c1 = d.c1 || cur.d[0], c2 = d.c2 || cur.d[1];
     el.innerHTML = `<div class="sec"><h2>Person</h2>
       ${row('Name', `<input type="text" data-f="name" value="${esc(d.name)}">`)}
-      ${row('Pose', `<select data-f="pose">${opt(Object.entries(CH.POSES).map(([k, v]) => [k, v.label]), d.poseEdit && d.poseEdit.label ? '' : d.pose)}${Object.keys(userPoses()).length ? `<optgroup label="My poses">${Object.entries(userPoses()).map(([k, v]) => `<option value="user:${esc(k)}"${d.poseEdit && d.poseEdit.label === v.label ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</optgroup>` : ''}</select>`)}
-      <div class="btns" style="margin:4px 0 8px"><button data-pa="edit" class="${pose.on && pose.p && pose.p.id === d.id ? 'on' : ''}" title="Rotate joints and drag hands, feet and hips">${pose.on && pose.p && pose.p.id === d.id ? 'Done posing' : 'Edit pose'}</button><button data-pa="mirror" title="Swap left and right">Mirror</button><button data-pa="reset" title="Back to the preset">Reset</button><button data-pa="save" title="Keep this pose in My poses">Save pose…</button></div>
-      ${row('Left hand', `<select data-f="hand" data-side="L">${opt(Object.entries(HANDS), (d.poseEdit && d.poseEdit.hands && d.poseEdit.hands.L) || 'relaxed')}</select>`)}
-      ${row('Right hand', `<select data-f="hand" data-side="R">${opt(Object.entries(HANDS), (d.poseEdit && d.poseEdit.hands && d.poseEdit.hands.R) || 'relaxed')}</select>`)}
       ${row('Looks at', `<select data-f="lookAt">${opt([['none', 'Their own direction'], ['camera', 'Into the lens'], ...others], d.lookAt)}</select>`)}
       ${row('Turn', `<input type="range" min="-180" max="180" step="1" data-f="rotY" value="${Math.round(((d.rotY + 540) % 360) - 180)}" aria-label="Turn">`)}
       ${row('Size', `<input type="range" min="30" max="250" step="1" data-f="scale" value="${Math.round((d.scale || 1) * 100)}" aria-label="Size"> <span class="code">${Math.round((d.scale || 1) * 100)}%</span>`)}
       ${row('Raise', `<input type="range" min="0" max="1.2" step=".01" data-f="y" value="${d.y || 0}" aria-label="Height above floor">`)}
       ${row('Action note', `<input type="text" data-f="note" value="${esc(d.note)}" placeholder="e.g. holding a letter, tearful">`)}
-    </div><div class="sec"><h2>Who they are</h2>
+    </div>${poseSection(d)}<div class="sec"><h2>Who they are</h2>
       ${row('Age', `<select data-f="age">${opt(Object.entries(CH.AGES).map(([k, v]) => [k, v.label]), d.age)}</select>`)}
       ${row('Sex', `<select data-f="sex">${opt([['m', 'Male'], ['f', 'Female']], d.sex)}</select>`)}
       ${row('Build', `<select data-f="build">${opt(Object.entries(CH.BUILDS).map(([k, v]) => [k, v.label]), d.build)}</select>`)}
@@ -227,6 +270,7 @@ function setLight(d, f, v) { d[f] = v; if (f === 'on' && d.I === 0) delete d.I; 
 $('#p-insp').addEventListener('input', e => { const t = e.target;
   if (t.dataset.lf && t.type === 'range') { const d = engine.find(engine.selected); if (d) { setLight(d, t.dataset.lf, +t.value); const sp = t.parentElement.querySelector('.code'); if (sp) sp.textContent = t.dataset.lf === 'stops' ? `${+t.value > 0 ? '+' : ''}${t.value} st` : t.dataset.lf === 'kelvin' ? `${t.value} K` : t.dataset.lf === 'beam' ? `${t.value}°` : ''; } return; }
   if (t.dataset.env) { if (t.dataset.env === 'desc') { doc.setDesc = t.value; save(); return; } doc.env[t.dataset.env] = t.type === 'range' ? +t.value : t.value; engine.applyLook(); return; }
+  if (t.dataset.jx !== undefined || t.dataset.hx !== undefined) { const d = engine.find(engine.selected); if (d && d.age && pose.on && pose.joint) jointSlide(d, t); return; }
   const f = t.dataset.f; if (!f) return; const d = engine.find(engine.selected); if (!d) return; const g = engine.ents.get(d.id);
   if (d.age) {
     if (f === 'rotY') { d.rotY = +t.value; g.rotation.y = d.rotY * D2R; return; }
@@ -245,20 +289,22 @@ $('#p-insp').addEventListener('input', e => { const t = e.target;
 $('#p-insp').addEventListener('change', e => { const t = e.target, f = t.dataset.f; if (t.dataset.env) { commit(); return; }
   if (t.dataset.lf) { const d = engine.find(engine.selected); if (d && t.type !== 'range') setLight(d, t.dataset.lf, t.type === 'checkbox' ? t.checked : t.value); commit(); renderInspector(); return; }
   const d = engine.find(engine.selected); if (!d) return;
-  if (d.age && f === 'pose' && t.value.startsWith('user:')) { const up = userPoses()[t.value.slice(5)]; if (up) { d.pose = up.base; d.poseEdit = JSON.parse(JSON.stringify(up.edit)); d.poseEdit.label = up.label; } }
+  if (d.age && t.dataset.layer) { setLayer(d, t.dataset.layer, t.value); return; }
+  if (d.age && f === 'pose' && t.value.startsWith('user:')) { const up = userPoses()[t.value.slice(5)]; if (up) { d.pose = up.base; d.poseEdit = JSON.parse(JSON.stringify(up.edit)); d.poseEdit.label = up.label; if (up.layers) d.layers = { ...up.layers }; else delete d.layers; } }
   else if (d.age && f === 'pose') { d.pose = t.value; if (d.poseEdit) delete d.poseEdit.label; }
-  if (d.age && f === 'pose') { const g = engine.ents.get(d.id); if (g) { applyPose(g, d.pose); syncReal(g); } if (pose.on) pose.start(d.id); engine.applyLook(); renderLists(); renderInspector(); }
-  else if (d.age && f === 'hand') { d.poseEdit = d.poseEdit || { j: {}, hands: {} }; d.poseEdit.hands = Object.assign(d.poseEdit.hands || {}, { [t.dataset.side]: t.value }); const g = engine.ents.get(d.id); if (g) syncReal(g); }
+  if (d.age && f === 'pose') { repose(d, d.name + ' posed'); return; }
+  else if (d.age && f === 'hand') { d.poseEdit = d.poseEdit || { j: {}, hands: {} }; d.poseEdit.hands = d.poseEdit.hands || {}; if (t.value) d.poseEdit.hands[t.dataset.side] = t.value; else delete d.poseEdit.hands[t.dataset.side]; const g = engine.ents.get(d.id); if (g) syncReal(g); }
   else if (d.age && ['lookAt', 'age', 'sex', 'build', 'heritage', 'hair', 'headwear', 'facial', 'costume'].includes(f)) { d[f] = t.value; if (f === 'costume') { d.c1 = null; d.c2 = null; } engine.rebuild(d.id); if (pose.on) pose.start(d.id); else attachGizmo(); renderLists(); renderInspector(); }
   commit(); });
 $('#p-insp').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = engine.find(engine.selected);
   if (b.dataset.sw && d) { d[b.dataset.sw] = b.dataset.v; engine.rebuild(d.id); attachGizmo(); renderLists(); renderInspector(); commit(); }
+  if (b.dataset.joint && d && d.age) { if (!pose.on) poseEditStart(d.id, true); pose.selectJoint(b.dataset.joint); renderInspector(); return; }
   if (b.dataset.pa && d && d.age) {
     if (b.dataset.pa === 'edit') { if (pose.on) poseEditStop(); else poseEditStart(d.id); return; }
-    if (!pose.on) pose.start(d.id);
-    if (b.dataset.pa === 'mirror') pose.mirror(); if (b.dataset.pa === 'reset') pose.reset();
-    if (b.dataset.pa === 'save') { const label = prompt('Name this pose (it is saved on this device under My poses):', (CH.POSES[d.pose]?.label || 'Pose') + ' – adjusted'); if (label) { const all = userPoses(); const id = 'p' + Date.now().toString(36); all[id] = { label, base: d.pose, edit: { j: d.poseEdit.j, hip: d.poseEdit.hip, hands: d.poseEdit.hands } }; localStorage.setItem(USERPOSES, JSON.stringify(all)); d.poseEdit.label = label; commit(); toast('Saved to My poses'); } }
-    if (b.dataset.pa !== 'edit' && !['mirror', 'reset'].includes(b.dataset.pa)) { } renderInspector(); return; }
+    if (b.dataset.pa === 'mirror') return mirrorPose(d);
+    if (b.dataset.pa === 'reset') return resetPose(d);
+    if (b.dataset.pa === 'save') { const label = prompt('Name this pose (it is saved on this device under My poses):', (CH.POSES[d.pose]?.label || 'Pose') + ' – adjusted'); if (label) { const all = userPoses(); const id = 'p' + Date.now().toString(36); const E = d.poseEdit || {}; all[id] = { label, base: d.pose, layers: d.layers ? { ...d.layers } : undefined, edit: { j: E.j || {}, hip: E.hip, hands: E.hands } }; localStorage.setItem(USERPOSES, JSON.stringify(all)); d.poseEdit = { ...E, j: E.j || {}, label }; commit(); renderInspector(); toast('Saved to My poses'); } return; }
+    return; }
   if (b.dataset.lt && d) { setLight(d, 'on', b.dataset.lt === 'on'); commit(); renderInspector(); return; }
   if (b.dataset.x === 'dup') duplicate(); if (b.dataset.x === 'del') del();
   if (b.dataset.x === 'focus' && d) { const h = engine.headPos(d); doc.cam.target = h.toArray(); doc.cam.focus = d.name; syncOrbit(); engine.applyLook(); renderCam(); commit(); setView('shot'); } });
@@ -445,8 +491,11 @@ function hud() { if (!doc) return; const A = analyse(engine); $('#hudL').innerHT
 function placeThirds() { const th = $('#thirds'), vp = engine.vp; if (!vp) return; const r = cv.getBoundingClientRect(), k = r.width / cv.width;
   th.style.left = vp.x * k + 'px'; th.style.width = vp.w * k + 'px'; th.style.top = (cv.height - vp.y - vp.h) * k + 'px'; th.style.height = vp.h * k + 'px';
   const [a, b, c, d] = th.children; a.style.cssText = 'left:33.33%;top:0;bottom:0;width:1px'; b.style.cssText = 'left:66.66%;top:0;bottom:0;width:1px'; c.style.cssText = 'top:33.33%;left:0;right:0;height:1px'; d.style.cssText = 'top:66.66%;left:0;right:0;height:1px'; }
-addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
-  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+addEventListener('keydown', e => { const ae = document.activeElement, tag = ae?.tagName, k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  const typing = tag === 'TEXTAREA' || ae?.isContentEditable || (tag === 'INPUT' && !/^(range|checkbox|radio|button|color)$/.test(ae.type));
+  if (typing) return;   // text fields keep their own keys; sliders, ticks and menus still get Ctrl+Z / Ctrl+Y
+  if ((tag === 'SELECT' || tag === 'INPUT') && !mod && k !== 'escape') return;
+  if (mod && (k === 'z' || k === 'y') && (tag === 'SELECT' || tag === 'INPUT')) ae.blur();
   if (!$('#keys').hidden) { if (k === 'escape' || e.key === '?') { $('#keys').hidden = true; e.preventDefault(); } return; }
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; } if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (mod && k === 'h') { e.preventDefault(); toggleHist(); return; }

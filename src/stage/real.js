@@ -302,7 +302,7 @@ const _q = new THREE.Quaternion(), _d = new THREE.Quaternion(), _p = new THREE.V
 export function syncReal(root) {
   const S = root.userData.real; if (!S) return; const J = root.userData.J, rest = root.userData.rest;
   const D = {}; for (const [j, bn] of Object.entries(MAP)) if (J[j]) D[bn] = rest[j].clone().invert().multiply(J[j].quaternion);
-  const hands = (root.userData.p && root.userData.p.poseEdit && root.userData.p.poseEdit.hands) || {};
+  const hands = { ...(root.userData.layerHands || {}), ...((root.userData.p && root.userData.p.poseEdit && root.userData.p.poseEdit.hands) || {}) };
   for (const f of S.fingers) { const shape = HAND_CURL[hands[f.side] || 'relaxed'] || HAND_CURL.relaxed; D[f.b.name] = new THREE.Quaternion().setFromAxisAngle(f.axis, (shape[f.finger][f.k] || 0) * Math.PI / 180); }
   for (const b of S.bones) { _d.copy(D[b.name] || _q.identity()); b.quaternion.copy(S.parentR(b)).invert().multiply(_d).multiply(S.R.get(b)); }
   const hips = J.hips, ratio = S.pelvisH / root.userData.hipRestY;

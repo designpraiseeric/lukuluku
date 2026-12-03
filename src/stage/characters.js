@@ -101,6 +101,72 @@ export const POSES = {
   carry: { label: 'Carrying on the head', word: 'balancing a load on their head with one hand', j: P({ uaR: [-10, 0, -150], faR: [-20, 0, -15], uaL: [0, 0, 6], faL: [-10, 0, 0] }), prop: 'headLoad' },
 };
 
+/* ---------------- pose layers: a base pose (legs, hips, whole-body flags) plus arms, torso and head on top ----------------
+   Each arm is written for the LEFT side; the right side is the mirror (y and z flipped). p.layers = { armL, armR, torso, head } */
+export const ARMS = {
+  down: { label: 'Down by the side', word: 'arm by their side', ua: [0, 0, 6], fa: [-8, 0, 0] },
+  lap: { label: 'Resting on the lap', word: 'hand resting on the lap', ua: [-22, 0, 6], fa: [-55, 0, 0] },
+  raised: { label: 'Raised high', word: 'arm raised high', ua: [-20, 0, 150], fa: [-15, 0, 0] },
+  up: { label: 'Straight up', word: 'arm straight up', ua: [0, 0, 172], fa: [0, 0, 0] },
+  out: { label: 'Out to the side', word: 'arm stretched out to the side', ua: [0, 0, 85], fa: [-5, 0, 0] },
+  forward: { label: 'Reaching forward', word: 'arm reaching forward', ua: [-80, 0, 6], fa: [-8, 0, 0] },
+  open: { label: 'Open, welcoming', word: 'arm open in welcome', ua: [-68, 0, 22], fa: [-35, 20, 0] },
+  point: { label: 'Pointing', word: 'pointing', ua: [-82, 0, 8], fa: [-4, 0, 0], hand: 'point' },
+  wave: { label: 'Waving', word: 'waving', ua: [0, 0, 105], fa: [0, 0, 65], hand: 'open' },
+  hip: { label: 'Hand on hip', word: 'hand on hip', ua: [8, 0, 42], fa: [-95, -70, 0] },
+  crossed: { label: 'Folded across chest', word: 'arm folded across the chest', ua: [-18, 0, 12], fa: [-100, -78, 0] },
+  pray: { label: 'Hands together', word: 'hands pressed together', ua: [-30, 0, -14], fa: [-105, -25, 0] },
+  pocket: { label: 'In pocket', word: 'hand in pocket', ua: [6, 0, 12], fa: [-28, -20, 0] },
+  chin: { label: 'Hand on chin', word: 'hand on chin', ua: [-30, 0, 10], fa: [-140, -30, 0] },
+  face: { label: 'Hand over face', word: 'hand over the face', ua: [-45, 0, -6], fa: [-140, -20, 0] },
+  ear: { label: 'Phone to ear', word: 'holding a phone to the ear', ua: [-25, 0, 32], fa: [-150, -20, 0], hand: 'hold' },
+  hold: { label: 'Holding in front', word: 'holding something in front', ua: [-12, 0, -2], fa: [-88, -32, 0], hand: 'hold' },
+  fist: { label: 'Fist up, guarded', word: 'fist raised', ua: [-40, 0, 10], fa: [-125, -20, 0], hand: 'fist' },
+  head: { label: 'Steadying a load on the head', word: 'steadying a load on the head', ua: [-10, 0, 150], fa: [-20, 0, 15] },
+  behind: { label: 'Behind the back', word: 'hand behind the back', ua: [18, 0, 14], fa: [-75, 45, 0] },
+};
+export const TORSO = {
+  upright: { label: 'Upright', word: '', j: { spine: [0, 0, 0], chest: [0, 0, 0] } },
+  lean: { label: 'Leaning forward', word: 'leaning forward', j: { spine: [20, 0, 0], chest: [6, 0, 0] } },
+  bow: { label: 'Bowing', word: 'bowing', j: { spine: [38, 0, 0], chest: [12, 0, 0] } },
+  back: { label: 'Leaning back', word: 'leaning back', j: { spine: [-12, 0, 0], chest: [-6, 0, 0] } },
+  slump: { label: 'Slumped', word: 'slumped', j: { spine: [12, 0, 0], chest: [14, 0, 0] } },
+  twistL: { label: 'Turned to their left', word: 'turning to their left', j: { spine: [0, 14, 0], chest: [0, 18, 0] } },
+  twistR: { label: 'Turned to their right', word: 'turning to their right', j: { spine: [0, -14, 0], chest: [0, -18, 0] } },
+  sideL: { label: 'Leaning to their left', word: 'leaning to one side', j: { spine: [0, 0, 10], chest: [0, 0, 6] } },
+  sideR: { label: 'Leaning to their right', word: 'leaning to one side', j: { spine: [0, 0, -10], chest: [0, 0, -6] } },
+};
+export const HEADS = {
+  level: { label: 'Level', word: '', j: { head: [0, 0, 0] } },
+  down: { label: 'Looking down', word: 'head bowed', j: { head: [28, 0, 0] } },
+  up: { label: 'Looking up', word: 'looking up', j: { head: [-24, 0, 0] } },
+  tiltL: { label: 'Tilted to their left', word: 'head tilted', j: { head: [0, 0, 14] } },
+  tiltR: { label: 'Tilted to their right', word: 'head tilted', j: { head: [0, 0, -14] } },
+  turnL: { label: 'Turned to their left', word: 'looking over their shoulder', j: { head: [0, 40, 0] } },
+  turnR: { label: 'Turned to their right', word: 'looking over their shoulder', j: { head: [0, -40, 0] } },
+};
+const PROP_SIDE = { phoneEar: 'R', headLoad: 'R', phoneHand: 'B' };
+const ARM_PROP = { ear: 'phoneEar', head: 'headLoad' };
+const mirrorE = ([x, y, z]) => [x, -y, -z];
+/* the pose actually shown: base pose with any layers on top */
+export function poseSpec(p) {
+  const base = POSES[p && p.pose] || POSES.stand, L = (p && p.layers) || {}; const j = { ...base.j }; let prop = base.prop;
+  for (const s of ['L', 'R']) { const a = ARMS[L['arm' + s]]; if (!a) continue;
+    j['ua' + s] = s === 'L' ? a.ua : mirrorE(a.ua); j['fa' + s] = s === 'L' ? a.fa : mirrorE(a.fa);
+    if (prop && (PROP_SIDE[prop] === s || PROP_SIDE[prop] === 'B')) prop = null; }
+  for (const s of ['R', 'L']) { const ap = ARM_PROP[L['arm' + s]]; if (ap && !prop) prop = ap; }
+  if (L.armL === 'hold' && L.armR === 'hold' && !prop) prop = 'phoneHand';
+  const T = TORSO[L.torso]; if (T) Object.assign(j, T.j);
+  const Hd = HEADS[L.head]; if (Hd) Object.assign(j, Hd.j);
+  return { ...base, j, prop };
+}
+export function poseLabel(p) {   // short form for lists
+  if (p.poseEdit && p.poseEdit.label) return p.poseEdit.label; const L = p.layers || {}, b = (POSES[p.pose] || POSES.stand).label;
+  const arms = L.armL && L.armL === L.armR ? ARMS[L.armL].label.toLowerCase() : [L.armL && 'L ' + ARMS[L.armL].label.toLowerCase(), L.armR && 'R ' + ARMS[L.armR].label.toLowerCase()].filter(Boolean).join(', ');
+  return [b, arms, TORSO[L.torso]?.label.toLowerCase(), HEADS[L.head]?.label.toLowerCase()].filter(Boolean).join(' + ');
+}
+export function layerHands(p) { const L = (p && p.layers) || {}; return { L: ARMS[L.armL]?.hand, R: ARMS[L.armR]?.hand }; }
+
 /* ---------------- geometry helpers ---------------- */
 const segGeo = (len, rTop, rBot, seg = 14) => {
   const pts = [], N = 10;
@@ -222,7 +288,7 @@ export function buildPerson(p) {
   if (C.hood) add(chest, new THREE.TorusGeometry(.06 * H, .022 * H, 8, 16), top, 0, neckBaseY - chestY, -.03 * H, 1, 1.1, .9).rotation.x = Math.PI / 2.4;
   // props
   const propM = new THREE.MeshStandardMaterial({ color: '#111', roughness: .3, metalness: .2 });
-  const pr = POSES[p.pose]?.prop;
+  const pr = poseSpec(p).prop;
   if (pr === 'phoneEar' || pr === 'phoneHand') add(J.handR, new THREE.BoxGeometry(.04 * H, .085 * H, .007 * H), propM, 0, -.05 * H, .02 * H).userData.prop = true;
   if (pr === 'headLoad') add(J.head, new THREE.CylinderGeometry(.2 * H / 1.7, .17 * H / 1.7, .08, 20), new THREE.MeshStandardMaterial({ color: '#a86a2c', roughness: .8 }), 0, hr * 2.15, 0).userData.prop = true;
 
@@ -267,7 +333,7 @@ function facial(head, hr, p, m, add) {
 
 const D2R = Math.PI / 180;
 export function applyPose(root, poseId) {
-  const P0 = POSES[poseId] || POSES.stand, J = root.userData.J, rest = root.userData.rest, H = root.userData.H;
+  const up = root.userData.p; const P0 = up && up.pose === poseId ? poseSpec(up) : (POSES[poseId] || POSES.stand), J = root.userData.J, rest = root.userData.rest, H = root.userData.H;
   for (const [k, g] of Object.entries(J)) g.quaternion.copy(rest[k]);
   for (const [k, [x, y, z]] of Object.entries(P0.j)) if (J[k]) J[k].quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x * D2R, y * D2R, z * D2R, k.startsWith('fa') ? 'YXZ' : 'XYZ'))); // forearm Y = swing about the upper-arm axis (+ outward on the left)
   // hand-made adjustments from the pose editor, on top of the preset
@@ -281,7 +347,7 @@ export function applyPose(root, poseId) {
   if (P0.lie) { hips.position.y = .07 * H; hips.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0))); hips.position.z = 0; }
   if (P0.dy) hips.position.y += P0.dy * H;
   if (E && E.hip) { hips.position.x += E.hip[0]; hips.position.y += E.hip[1]; hips.position.z += E.hip[2]; }
-  root.userData.pose = poseId; root.userData.headBase = J.head.quaternion.clone(); root.userData.neckBase = J.neck.quaternion.clone();
+  root.userData.layerHands = up ? layerHands(up) : {}; root.userData.pose = poseId; root.userData.headBase = J.head.quaternion.clone(); root.userData.neckBase = J.neck.quaternion.clone();
   syncReal(root);
 }
 
@@ -304,7 +370,15 @@ export function lookAtPoint(root, world) {
 }
 
 /* words for prompts */
-export function poseWord(p) { const P = POSES[p.pose] || POSES.stand; return p.poseEdit && p.poseEdit.label ? p.poseEdit.label : P.word + (p.poseEdit && (Object.keys(p.poseEdit.j || {}).length || p.poseEdit.hip) ? ' (adjusted)' : ''); }
+export function poseWord(p) {
+  const P = POSES[p.pose] || POSES.stand; if (p.poseEdit && p.poseEdit.label) return p.poseEdit.label;
+  const L = p.layers || {}, parts = []; const aL = ARMS[L.armL], aR = ARMS[L.armR];
+  if (aL && aR && L.armL === L.armR) parts.push('both ' + aL.word.replace(/^arm /, 'arms ').replace(/^hand /, 'hands ').replace(/^hands pressed/, 'hands pressed'));
+  else { if (aL) parts.push('left ' + aL.word); if (aR) parts.push('right ' + aR.word); }
+  if (TORSO[L.torso]?.word) parts.push(TORSO[L.torso].word); if (HEADS[L.head]?.word) parts.push(HEADS[L.head].word);
+  const word = (aL || aR) ? (P.sit ? 'seated' : P.kneel ? 'kneeling' : P.lie ? 'lying down' : P.floor ? 'sitting on the floor' : P.word.split(/ with | in a | on a | at a /)[0]) : P.word;
+  return word + (parts.length ? ', ' + parts.join(', ') : '') + (p.poseEdit && (Object.keys(p.poseEdit.j || {}).length || p.poseEdit.hip) ? ' (adjusted)' : '');
+}
 export function describe(p) {
   const A = AGES[p.age], f = p.sex === 'f' ? 1 : 0;
   let who = A.words[f];
