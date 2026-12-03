@@ -91,6 +91,19 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
  aside{border:0;border-top:1px solid var(--line);max-height:none}
 }
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
+.histw{position:relative;display:inline-flex;gap:6px}
+.pop{position:absolute;top:calc(100% + 6px);left:0;z-index:60;min-width:260px;max-height:60vh;overflow:auto;background:var(--panel,#17171a);border:1px solid var(--line,#2a2a2e);border-radius:10px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.pop button{display:block;width:100%;text-align:left;margin:1px 0;border-radius:6px}
+.pop .hfut{opacity:.55}
+.pop .hhead{font-size:12px;color:var(--dim);padding:4px 6px 6px}.pop .hhead span{display:block;font-size:11px;opacity:.8}
+.pop .hnow{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#d903ee;padding:4px 6px;border-top:1px solid var(--line,#2a2a2e);border-bottom:1px solid var(--line,#2a2a2e);margin:3px 0}
+.pop .hnone{font-size:12px;color:var(--dim);padding:6px}
+#keys{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
+#keys[hidden]{display:none}
+#keys .card{background:var(--panel,#17171a);border:1px solid var(--line,#2a2a2e);border-radius:14px;padding:18px 20px;max-width:720px;width:calc(100vw - 32px);max-height:85vh;overflow:auto}
+#keys h2{margin:0 0 10px;font-size:16px}#keys h3{margin:14px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+#keys dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:0;font-size:13px}
+#keys dt{font-family:"Google Sans Code",monospace;white-space:nowrap}#keys kbd{border:1px solid var(--line,#3a3a3e);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font:inherit;font-size:12px}
 </style>
 </head>
 <body>
@@ -99,16 +112,18 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
   <a id="backLab" href="../lab.html" hidden style="color:var(--dim);text-decoration:none;font-size:13px;white-space:nowrap" title="The classic look lab with the calibrated reference plates">Classic lab</a>
   <h1 class="brand" title="Lukuluku Stage, by DesignPraise"><svg class="mark" viewBox="-120 -60 240 120" aria-hidden="true"><path d="M -28.4 -35.2 A46 46 0 1 0 -12 0 A12 12 0 0 1 12 0 A46 46 0 1 1 28.4 35.2" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><polygon points="72,-24 80,-16 72,-8 64,-16" fill="#ffa800"/></svg><b>lukuluku</b><span>Stage</span><small>by <i>DesignPraise</i></small></h1>
   <select id="preset" aria-label="Set preset" style="width:auto;max-width:230px"></select>
+  <button id="resetScene" title="Put this scene back to how the preset starts (can be undone)">Reset scene</button>
   <div class="btns" role="group" aria-label="View">
    <button id="vShot" class="on" title="Look through the shot camera (V)">Shot view</button>
    <button id="vStage" title="Free view for blocking (V)">Stage view</button>
   </div>
   <div class="btns" role="group" aria-label="People"><button id="pReal" class="on" title="Realistic people built from each person's settings (age, heritage, skin, hair, outfit). Blocking shows simple figures that load instantly.">Realistic</button><button id="pBlock" title="Simple blocking figures">Blocking</button></div>
   <span id="realLoad" class="code" style="display:none" aria-live="polite"></span>
-  <button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+  <span class="histw"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button><button id="histBtn" title="History: every step, by name (Ctrl+H)" aria-expanded="false">History</button><div id="histPop" class="pop" hidden role="dialog" aria-label="History"></div></span>
   <span class="sp"></span>
   <span class="code" id="lookCode"></span>
   <select id="quality" aria-label="Render quality" style="width:auto"><option value="1">Full res</option><option value="0.66">Balanced</option><option value="0.45">Draft</option></select>
+  <button id="keysBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
   <button id="saveProj" title="Download this project as .json">Save project</button>
   <label class="btn"><button id="openProj" title="Open a saved project">Open…</button><input id="openFile" type="file" accept=".json,application/json" hidden></label>
  </header>
@@ -139,5 +154,20 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
 <script>window.LUKULUKU_REPO = 1;</script>
 <script type="module" src="app.js"></script>
 <script src="../update.js" defer></script>
+<div id="keys" hidden role="dialog" aria-label="Keyboard shortcuts"><div class="card"><h2>Keyboard shortcuts</h2>
+<h3>Everywhere</h3><dl>
+<dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>Undo (the button's hover says what)</dd><dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> · <kbd>Ctrl</kbd> <kbd>Y</kbd></dt><dd>Redo</dd>
+<dt><kbd>Ctrl</kbd> <kbd>H</kbd></dt><dd>History list: jump back several steps</dd><dt><kbd>V</kbd></dt><dd>Switch shot view / stage view</dd>
+<dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>Frame the selected person (or the focus): ECU, CU, MCU, MS, MWS, WS, EWS</dd>
+<dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Select the previous / next person</dd><dt><kbd>Tab</kbd> in a list</dt><dd>Move through people, set pieces and lights</dd>
+<dt><kbd>Esc</kbd></dt><dd>Close the pose editor, then deselect</dd><dt><kbd>?</kbd></dt><dd>This sheet</dd></dl>
+<h3>Selected person or object</h3><dl>
+<dt><kbd>Ctrl</kbd> <kbd>D</kbd></dt><dd>Duplicate</dd><dt><kbd>Delete</kbd> · <kbd>Backspace</kbd></dt><dd>Delete</dd>
+<dt><kbd>P</kbd></dt><dd>Pose editor on / off (people)</dd><dt><kbd>Shift</kbd> <kbd>R</kbd></dt><dd>Reset the pose to its preset (people)</dd><dt><kbd>F</kbd></dt><dd>Stage view: centre the view on it</dd></dl>
+<h3>Stage view</h3><dl>
+<dt><kbd>M</kbd> · <kbd>G</kbd></dt><dd>Move</dd><dt><kbd>R</kbd></dt><dd>Rotate</dd><dt><kbd>S</kbd></dt><dd>Scale (people scale evenly)</dd>
+<dt>Drag empty space</dt><dd>Orbit · right-drag pans · wheel zooms</dd></dl>
+<p style="font-size:12px;color:var(--dim);margin:14px 0 0">On a Mac, <kbd>Cmd</kbd> works wherever <kbd>Ctrl</kbd> is shown. Shortcuts pause while you type in a field.</p>
+<div style="text-align:right;margin-top:12px"><button id="keysClose">Close</button></div></div></div>
 </body>
 </html>

@@ -29,15 +29,43 @@ function newDoc(key) {
     cam: { pos: P.cam.pos ? [...P.cam.pos] : [0, 1.5, 3], target: P.cam.target ? [...P.cam.target] : [0, 1.4, 0], O: P.cam.O, N: null, focus: null, focusDist: null, roll: 0, note: '', frameSpec: P.cam.frame ? clone(P.cam) : null },
     look: Object.assign({ L: 'L7', H: 'H0', C: 'C1', K: 'K0', D: 'D0', M: 'M0', A: '2.39', exp: 0 }, P.look), shots: [] };
 }
-function setDoc(d, keepHist) { doc = d; doc.look.G = ensureGradeShape(doc.look.G); engine.load(doc); if (lookPanel) lookPanel.sync(); if (typeof realBtns === "function") realBtns();
-  if (doc.cam.frameSpec) { const f = doc.cam.frameSpec; const r = frameCam(engine, f.frame, f.size, f.O, f.az || 0, f.el || 0); if (r) Object.assign(doc.cam, r); doc.cam.frameSpec = null; engine.applyLook(); } syncOrbit(); renderAll(); if (!keepHist) { HIST.u = []; HIST.r = []; HIST.last = JSON.stringify(doc); } histBtns(); }
+function setDoc(d, keepHist) { if (pose.on) { pose.stop(); tc.enabled = engine.view === 'stage'; } doc = d; doc.look.G = ensureGradeShape(doc.look.G); engine.load(doc); if (lookPanel) lookPanel.sync(); if (typeof realBtns === "function") realBtns();
+  if (doc.cam.frameSpec) { const f = doc.cam.frameSpec; const r = frameCam(engine, f.frame, f.size, f.O, f.az || 0, f.el || 0); if (r) Object.assign(doc.cam, r); doc.cam.frameSpec = null; engine.applyLook(); } syncOrbit(); renderAll(); if (!keepHist) { HIST.u = []; HIST.r = []; HIST.last = JSON.stringify(doc); } histBtns(); attachGizmo(); }
 
 /* ---------------- history + autosave ---------------- */
 const HIST = { u: [], r: [], last: '' }; const LS = 'lukuluku.stage.v1';
-function commit() { const cur = JSON.stringify(doc); if (cur !== HIST.last) { HIST.u.push(HIST.last); if (HIST.u.length > 120) HIST.u.shift(); HIST.r = []; HIST.last = cur; } histBtns(); save(); }
-function histBtns() { $('#undo').disabled = !HIST.u.length; $('#redo').disabled = !HIST.r.length; }
-function undo() { if (!HIST.u.length) return; HIST.r.push(HIST.last); HIST.last = HIST.u.pop(); setDoc(JSON.parse(HIST.last), true); toast('Undo'); }
-function redo() { if (!HIST.r.length) return; HIST.u.push(HIST.last); HIST.last = HIST.r.pop(); setDoc(JSON.parse(HIST.last), true); toast('Redo'); }
+/* each step keeps the doc before it and a plain-words label of what changed */
+const FIELD = { pos: 'moved', y: 'raised', rotY: 'turned', rot: 'tilted', scale: 'resized', size: 'resized', pose: 'posed', poseEdit: 'posed', costume: 'dressed', c1: 'recoloured', c2: 'recoloured', color: 'recoloured', headwear: 'dressed', hair: 'restyled', skin: 'changed skin', lookAt: 'eyeline', name: 'renamed', label: 'renamed',
+  on: 'switched', stops: 'brightness', I: 'brightness', kelvin: 'colour temperature', gel: 'gel', soft: 'softness', beam: 'beam', flicker: 'flicker', fixture: 'fixture', shadow: 'shadows' };
+function describe(aS, bS) {
+  let a, b; try { a = JSON.parse(aS); b = JSON.parse(bS); } catch (_) { return 'Edit'; }
+  const nm = (x) => x.name || x.label || (KIT[x.type] && KIT[x.type].label) || x.type || 'item';
+  for (const k of ['people', 'objects']) {
+    const A = new Map((a[k] || []).map(x => [x.id, x])), B = new Map((b[k] || []).map(x => [x.id, x]));
+    for (const [id, x] of B) if (!A.has(id)) return 'Added ' + nm(x);
+    for (const [id, x] of A) if (!B.has(id)) return 'Deleted ' + nm(x);
+    for (const [id, x] of B) { const y = A.get(id); if (JSON.stringify(x) === JSON.stringify(y)) continue;
+      const f = Object.keys({ ...x, ...y }).filter(f => JSON.stringify(x[f]) !== JSON.stringify(y[f])); const w = [...new Set(f.map(f => FIELD[f] || 'changed'))];
+      return nm(x) + ' ' + w.slice(0, 2).join(', '); } }
+  if (JSON.stringify(a.cam) !== JSON.stringify(b.cam)) return 'Camera';
+  if (JSON.stringify(a.look?.G) !== JSON.stringify(b.look?.G)) return 'Grade';
+  if (JSON.stringify(a.look) !== JSON.stringify(b.look)) return 'Look';
+  if (JSON.stringify(a.env) !== JSON.stringify(b.env)) return 'Set & sky';
+  if (JSON.stringify(a.shots) !== JSON.stringify(b.shots)) return 'Shot list';
+  return 'Edit';
+}
+function commit(label) { const cur = JSON.stringify(doc); if (cur !== HIST.last) { HIST.u.push({ s: HIST.last, label: label || describe(HIST.last, cur) }); if (HIST.u.length > 150) HIST.u.shift(); HIST.r = []; HIST.last = cur; } histBtns(); save(); }
+function histBtns() { $('#undo').disabled = !HIST.u.length; $('#redo').disabled = !HIST.r.length; const u = HIST.u[HIST.u.length - 1], r = HIST.r[HIST.r.length - 1];
+  $('#undo').title = u ? `Undo: ${u.label} (Ctrl+Z)` : 'Nothing to undo'; $('#redo').title = r ? `Redo: ${r.label} (Ctrl+Shift+Z)` : 'Nothing to redo'; if ($('#histPop') && !$('#histPop').hidden) renderHist(); }
+function stepBack(n) { let label = ''; for (let i = 0; i < n && HIST.u.length; i++) { const e = HIST.u.pop(); HIST.r.push({ s: HIST.last, label: e.label }); HIST.last = e.s; label = e.label; } return label; }
+function stepFwd(n) { let label = ''; for (let i = 0; i < n && HIST.r.length; i++) { const e = HIST.r.pop(); HIST.u.push({ s: HIST.last, label: e.label }); HIST.last = e.s; label = e.label; } return label; }
+const keepPose = (pe) => { if (pe && engine.find(pe)) poseEditStart(pe, true); };
+function undo(n = 1) { if (!HIST.u.length) return; const sel = engine.selected, pe = pose.on && pose.p && pose.p.id; const l = stepBack(n); setDoc(JSON.parse(HIST.last), true); if (sel && engine.find(sel)) select(sel); keepPose(pe); toast('Undo: ' + l); }
+function redo(n = 1) { if (!HIST.r.length) return; const sel = engine.selected, pe = pose.on && pose.p && pose.p.id; const l = stepFwd(n); setDoc(JSON.parse(HIST.last), true); if (sel && engine.find(sel)) select(sel); keepPose(pe); toast('Redo: ' + l); }
+function renderHist() { const u = HIST.u, r = HIST.r;
+  const rows = [...r.map((e, i) => `<button data-redo="${r.length - i}" class="hfut" title="Redo up to here">${esc(e.label)}</button>`), `<div class="hnow">Now</div>`,
+    ...u.slice().reverse().slice(0, 60).map((e, i) => `<button data-undo="${i + 1}" title="Undo back through this step">${esc(e.label)}</button>`), u.length ? '' : '<div class="hnone">Nothing to undo yet</div>'];
+  $('#histPop').innerHTML = `<div class="hhead">History <span>Newest at the top. Tap a step to undo it and everything after it; greyed steps above “Now” can be redone.</span></div>` + rows.join(''); }
 let saveT; function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(doc)); } catch (e) { } }, 400); }
 
 /* ---------------- controls ---------------- */
@@ -49,7 +77,7 @@ const pose = new PoseEditor({ engine, canvas: cv, setOrbit: (on) => { orbitShot.
   onChange: () => { }, onCommit: () => { commit(); hudSoon(); } });
 const USERPOSES = 'lukuluku-stage-poses';
 const userPoses = () => { try { return JSON.parse(localStorage.getItem(USERPOSES) || '{}'); } catch (_) { return {}; } };
-function poseEditStart(id) { tc.detach(); tc.enabled = false; if (!pose.start(id)) return; renderInspector(); toast('Pose: click a dot. Pink rotates, amber moves a hand, foot or the hips'); }
+function poseEditStart(id, quiet) { tc.detach(); tc.enabled = false; if (!pose.start(id)) return; renderInspector(); if (!quiet) toast('Pose: click a dot. Pink rotates, amber moves a hand, foot or the hips · Esc to finish'); }
 function poseEditStop() { if (!pose.on) return; pose.stop(); attachGizmo(); renderInspector(); }
 let lookT; const relight = () => { clearTimeout(lookT); lookT = setTimeout(() => engine.applyLook(), 90); };
 orbitShot.addEventListener('change', () => { doc.cam.pos = engine.shotCam.position.toArray(); doc.cam.target = orbitShot.target.toArray(); if (doc.cam.roll) engine.shotCam.rotateZ(doc.cam.roll * D2R); relight(); hudSoon(); });
@@ -419,13 +447,33 @@ function placeThirds() { const th = $('#thirds'), vp = engine.vp; if (!vp) retur
   const [a, b, c, d] = th.children; a.style.cssText = 'left:33.33%;top:0;bottom:0;width:1px'; b.style.cssText = 'left:66.66%;top:0;bottom:0;width:1px'; c.style.cssText = 'top:33.33%;left:0;right:0;height:1px'; d.style.cssText = 'top:66.66%;left:0;right:0;height:1px'; }
 addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (!$('#keys').hidden) { if (k === 'escape' || e.key === '?') { $('#keys').hidden = true; e.preventDefault(); } return; }
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; } if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+  if (mod && k === 'h') { e.preventDefault(); toggleHist(); return; }
   if (mod && k === 'd') { e.preventDefault(); duplicate(); return; }
+  if (mod || e.altKey) return;
+  if (e.key === '?') { e.preventDefault(); $('#keys').hidden = false; $('#keysClose').focus(); return; }
   if (k === 'v') setView(engine.view === 'shot' ? 'stage' : 'shot');
-  if (engine.view === 'stage') { if (k === 'm' || k === 'g') { tc.setMode('translate'); attachGizmo(); renderTools(); } if (k === 'r') { tc.setMode('rotate'); attachGizmo(); renderTools(); } if (k === 's') { tc.setMode('scale'); attachGizmo(); renderTools(); }
+  if (/^[1-7]$/.test(k)) { quickFrame(Object.keys(FRAMES)[+k - 1]); return; }
+  if (k === '[' || k === ']') { const ps = doc.people; if (!ps.length) return; const i = ps.findIndex(p => p.id === engine.selected); const n = i < 0 ? 0 : (i + (k === ']' ? 1 : -1) + ps.length) % ps.length; select(ps[n].id); return; }
+  const d = engine.find(engine.selected);
+  if (k === 'p' && d?.age) { pose.on ? poseEditStop() : poseEditStart(d.id); return; }
+  if (k === 'r' && e.shiftKey && d?.age) { if (d.poseEdit) { delete d.poseEdit; engine.rebuild(d.id); if (pose.on) { pose.stop(); poseEditStart(d.id, true); } commit(d.name + ' pose reset'); renderInspector(); toast('Pose reset to the preset'); } return; }
+  if (engine.view === 'stage' && !pose.on) { if (k === 'm' || k === 'g') { tc.setMode('translate'); attachGizmo(); renderTools(); } if (k === 'r') { tc.setMode('rotate'); attachGizmo(); renderTools(); } if (k === 's') { tc.setMode('scale'); attachGizmo(); renderTools(); }
     if (k === 'f' && engine.selected) { const b = new THREE.Box3().setFromObject(engine.ents.get(engine.selected)); orbitEdit.target.copy(b.getCenter(new THREE.Vector3())); orbitEdit.update(); } }
-  if (k === 'delete' || k === 'backspace') del(); if (k === 'escape') select(null); });
-$('#undo').onclick = undo; $('#redo').onclick = redo;
+  if (k === 'delete' || k === 'backspace') del();
+  if (k === 'escape') { if (!$('#histPop').hidden) toggleHist(false); else if (pose.on) poseEditStop(); else select(null); } });
+function quickFrame(size) { const b = document.querySelector(`[data-qf="${size}"]`); if (b) { b.click(); return; }
+  const d = engine.find(engine.selected), who = d?.age ? [d.name] : doc.cam.focus ? [doc.cam.focus] : doc.people.slice(0, 1).map(p => p.name); if (!who.length) return;
+  const r = frameCam(engine, who, size, doc.cam.O, 0, 0); if (r) { Object.assign(doc.cam, r, { focus: who[0] }); doc.cam.roll = 0; syncOrbit(); engine.applyLook(); renderAll(); commit('Framed ' + size); hudSoon(); } }
+function toggleHist(on) { const p = $('#histPop'); on = on ?? p.hidden; p.hidden = !on; $('#histBtn').setAttribute('aria-expanded', on); if (on) renderHist(); }
+$('#histBtn').onclick = (e) => { e.stopPropagation(); toggleHist(); };
+$('#histPop').onclick = (e) => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.undo) undo(+b.dataset.undo); else if (b.dataset.redo) redo(+b.dataset.redo); };
+addEventListener('click', () => { if (!$('#histPop').hidden) toggleHist(false); });
+$('#keysBtn').onclick = () => { $('#keys').hidden = false; $('#keysClose').focus(); }; $('#keysClose').onclick = () => { $('#keys').hidden = true; };
+$('#keys').onclick = (e) => { if (e.target.id === 'keys') $('#keys').hidden = true; };
+$('#resetScene').onclick = () => { const k = PRESETS[doc.preset] ? doc.preset : 'empty'; setDoc(newDoc(k), true); thumbs.clear(); setView.inited = 0; commit('Reset scene'); toast('Scene reset to "' + PRESETS[k].label + '" · Ctrl+Z brings your version back'); };
+$('#undo').onclick = () => undo(); $('#redo').onclick = () => redo();
 $('#quality').onchange = e => { engine.quality = +e.target.value; };
 /* realistic people: one switch for the whole project; the blocking figure shows at once and the body replaces it when its parts arrive */
 function realBtns() { const on = doc.realPeople !== false; $('#pReal').classList.toggle('on', on); $('#pBlock').classList.toggle('on', !on); }
@@ -437,7 +485,7 @@ $('#realAll').onclick = async () => { const b = $('#realAll'); b.disabled = true
 const idle = window.requestIdleCallback || ((f) => setTimeout(f, 2500));
 { const c = navigator.connection; if (!(c && (c.saveData || /2g|3g/.test(c.effectiveType || '') || c.type === 'cellular'))) idle(() => prefetchAll().catch(() => { }), { timeout: 8000 }); }
 $('#preset').innerHTML = Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
-$('#preset').onchange = e => { const k = e.target.value; if (doc.shots.length && !confirmSwap()) { e.target.value = doc.preset; return; } setDoc(newDoc(k)); thumbs.clear(); setView.inited = 0; toast(PRESETS[k].label); };
+$('#preset').onchange = e => { const k = e.target.value; setDoc(newDoc(k), true); thumbs.clear(); setView.inited = 0; commit('Scene: ' + PRESETS[k].label); toast(PRESETS[k].label + ' · Ctrl+Z goes back to the last scene'); };
 function confirmSwap() { return true; }
 $('#saveProj').onclick = () => dl(`${fileBase('project')}.json`, JSON.stringify(doc, null, 2));
 $('#openProj').onclick = () => $('#openFile').click();

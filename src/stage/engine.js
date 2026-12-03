@@ -55,12 +55,16 @@ export class Engine {
   }
 
   /* ---------- document → scene ---------- */
-  load(doc) {
-    this.doc = doc;
-    for (const e of this.ents.values()) { this.scene.remove(e); e.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-    this.ents.clear();
-    for (const o of doc.objects) this.addEnt(o, false);
-    for (const p of doc.people) this.addEnt(p, true);
+  load(doc) {   // keeps every person and object that is unchanged since the current doc, so undo and redo only rebuild what changed
+    const prev = this.doc, night = (d) => d && d.env && (d.env.sky === 'night' || d.env.sky === 'dusk');
+    const was = new Map(); if (prev && prev !== doc) for (const x of [...prev.objects, ...prev.people]) was.set(x.id, JSON.stringify(x));
+    const nightSame = prev && night(prev) === night(doc);
+    this.doc = doc; const keep = new Set();
+    for (const x of [...doc.objects, ...doc.people]) { const e = this.ents.get(x.id); if (e && was.get(x.id) === JSON.stringify(x) && (x.age || nightSame)) { keep.add(x.id); if (x.age) e.userData.p = x; } }
+    for (const [id, e] of [...this.ents]) if (!keep.has(id)) { this.scene.remove(e); e.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.ents.delete(id); }
+    for (const o of doc.objects) if (!keep.has(o.id)) this.addEnt(o, false);
+    for (const p of doc.people) if (!keep.has(p.id)) this.addEnt(p, true);
+    if (this.selected && !this.ents.has(this.selected)) this.select(null);
     this.applyLook(); this.applyCam();
   }
   addEnt(d, person) {
