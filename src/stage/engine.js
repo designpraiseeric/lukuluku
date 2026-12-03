@@ -5,6 +5,7 @@ import { Post, lutTexture } from './post.js';
 import { buildPerson, applyPose, lookAtPoint, defaultPerson } from './characters.js';
 import { attachReal, detachReal } from './real.js';
 import { buildObject, KIT, setBuildNight } from './sets.js';
+import { setOnLocationLoaded } from './locations.js';
 
 export const OPTICS = { O5: { f: 14, N: 4, fisheye: .32 }, O2: { f: 24, N: 8 }, O1: { f: 40, N: 2.8 }, O7: { f: 50, N: 2, bokeh: 'hex' }, O4: { f: 50, N: 2.8, bokeh: 'oval', ana: 1 }, O6: { f: 85, N: 1.4 }, O3: { f: 135, N: 2.8 } };
 const SENSOR_W = 24.89;
@@ -55,7 +56,8 @@ export class Engine {
   }
 
   /* ---------- document → scene ---------- */
-  load(doc) {   // keeps every person and object that is unchanged since the current doc, so undo and redo only rebuild what changed
+  load(doc) {
+    setOnLocationLoaded(() => { this.dirty = true; this.applyLook(); });   // keeps every person and object that is unchanged since the current doc, so undo and redo only rebuild what changed
     const prev = this.doc, night = (d) => d && d.env && (d.env.sky === 'night' || d.env.sky === 'dusk');
     const was = new Map(); if (prev && prev !== doc) for (const x of [...prev.objects, ...prev.people]) was.set(x.id, JSON.stringify(x));
     const nightSame = prev && night(prev) === night(doc);

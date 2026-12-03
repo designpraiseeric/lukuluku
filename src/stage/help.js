@@ -7,6 +7,7 @@ import { CATALOG as CAT } from './catalog.js';
 import { PRESETS, KIT, isLight } from './sets.js';
 import * as CH from './characters.js';
 import { HANDS } from './poseedit.js';
+import { NAMED } from './shotcomp.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
@@ -145,6 +146,8 @@ export const HELP = [
   { id: 'quickframe', title: 'Quick framing', short: 'Frame one or more people at a standard shot size, from a chosen angle and height. Keys 1–7.',
     body: `${dl([['Frame', 'Who the shot is about: one person or a group.'], ['Angle', 'Where the camera stands around them: front, three-quarter, profile, over the shoulder, behind.'], ['Height', 'Eye level, high angle or low angle.'],
       ['ECU … EWS', 'Shot sizes: extreme close-up (1), close-up (2), medium close-up (3), medium shot (4), medium wide (5), wide (6), extreme wide (7). The camera distance is worked out from the lens, so a CU on a 24 mm is closer than a CU on an 85 mm.']])}<p>If a wall or set piece blocks the face, quick framing tries nearby angles first.</p>` },
+  { id: 'shotdesign', title: 'Shot design and named shots', short: 'Pick a named shot (Kubrick stare, dirty single, Ozu tatami…) or build one from size, angle, position, framing and movement.',
+    body: `<p><b>Named shot</b> fills in all the fields from a recipe and frames the camera on the focus person. <b>Size</b>, <b>Height / angle</b> and <b>Position</b> place the camera (over-the-shoulder uses a second person if there is one; Dutch angles roll the frame). <b>Framing</b>, <b>Movement</b> and <b>Extra</b> are written into the prompt (movement only for video prompts). <b>Frame it</b> re-applies the placement after you move people; <b>Clear</b> drops the design.</p><p>Named shots:</p>${ul(NAMED.map((n) => `<b>${esc(n[0])}</b>: ${esc([n[1], n[2], n[3], n[4], n[5]].filter(Boolean).join(', '))}${n[6] ? ' — ' + esc(n[6]) : ''}`))}` },
   { id: 'lens', title: 'Lens', short: 'Focal length and character: wide, normal, portrait, telephoto, anamorphic, vintage, fisheye.', body: ul(axis('optics').map(([k, v]) => `<b>${esc(v.name)}</b>: ${esc(v.recipe || '')}${v.ref ? ` <i>(${esc(v.ref)})</i>` : ''}`)) },
   { id: 'stop', title: 'Stop', short: 'Aperture: smaller numbers blur the background more.', body: `<p>The lens aperture (T-stop / f-stop). Lower numbers mean shallower depth of field; higher numbers keep more in focus.</p>` },
   { id: 'focus', title: 'Focus on', short: 'Who or what is sharp.', body: `<p>Picks the person the lens focuses on. Depth of field is real: what is nearer or further blurs according to the lens and stop.</p>` },
@@ -217,7 +220,7 @@ export const BIND = [
   ['[data-a="mode"]', 'transform'], ['[data-a="dup"]', 'dup'], ['[data-a="del"]', 'del'], ['[data-a="camHere"]', 'camhere'],
   ['[data-t="insp"]', 'select'], ['[data-t="cam"]', 'quickframe'], ['[data-t="shots"]', 'saveshot'], ['[data-t="grade"]', 'compare'], ['[data-t="prompt"]', 'prompt'], ['[data-t="help"]', 'about'],
   ['[data-env="sky"]', 'sky'], ['[data-env="ambient"]', 'ambient'], ['[data-env="desc"]', 'setnotes'],
-  ['#qfWho', 'quickframe'], ['#qfAz', 'quickframe'], ['#qfEl', 'quickframe'], ['[data-qf]', 'quickframe'], ['[data-cam="O"]', 'lens'], ['[data-camf="N"]', 'stop'], ['[data-camf="focus"]', 'focus'], ['[data-camf="wild"]', 'wild'],
+  ['#qfWho', 'quickframe'], ['#qfAz', 'quickframe'], ['#qfEl', 'quickframe'], ['[data-qf]', 'quickframe'], ['#sdNamed', 'shotdesign'], ['[data-sd]', 'shotdesign'], ['[data-sd-go]', 'shotdesign'], ['[data-sd-clear]', 'shotdesign'], ['[data-cam="O"]', 'lens'], ['[data-camf="N"]', 'stop'], ['[data-camf="focus"]', 'focus'], ['[data-camf="wild"]', 'wild'],
   ['[data-camf="roll"]', 'roll'], ['[data-camf="height"]', 'camheight'], ['[data-look-s="A"]', 'aspect'], ['[data-look="L"]', 'lighting'], ['[data-a="bakeRig"]', 'bakerig'], ['#rigLock', 'riglock'],
   ['[data-look="H"]', 'atmos'], ['[data-look-s="C"]', 'colour'], ['[data-look-s="K"]', 'glass'], ['[data-look-s="D"]', 'diffusion'], ['[data-look-s="M"]', 'medium'], ['[data-look-s="exp"]', 'exposure'],
   ['[data-s="save"]', 'saveshot'], ['#actNote', 'action'], ['[data-cov]', 'coverage'], ['[data-s="cov"]', 'coverage'], ['[data-s="pdf"]', 'storyboard'], ['[data-s="packAll"]', 'packs'], ['[data-s="copyAll"]', 'copyall'], ['#shotList *', 'shotlist'], ['[data-shot]', 'shotlist'],

@@ -9,6 +9,7 @@ import { prefetchAll, syncReal } from './real.js';
 import { PoseEditor, HANDS } from './poseedit.js';
 import { initLookPanel } from './lookpanel.js';
 import { initHelp } from './help.js';
+import { SHOT, NAMED, shotPlacement } from './shotcomp.js';
 import { ensureGradeShape } from './grade.js';
 import { buildPrompt, analyse, coverage, shotJSON, frameCam, FRAMES } from './shots.js';
 import { zip, storyboardPDF, canvasBlob } from './exports.js';
@@ -324,6 +325,12 @@ function renderCam() {
     ${row('Angle', `<select id="qfAz">${opt([['0', 'Front'], ['35', '¾ from their left'], ['-35', '¾ from their right'], ['80', 'Profile, their left'], ['-80', 'Profile, their right'], ['180', 'From behind']], qfAz)}</select>`)}
     ${row('Height', `<select id="qfEl">${opt([['0', 'Eye level'], ['18', 'High angle'], ['50', 'Very high'], ['-18', 'Low angle'], ['-35', 'Very low']], qfEl)}</select>`)}
     <div class="btns">${Object.keys(FRAMES).map(k => `<button data-qf="${k}" title="${k}">${k}</button>`).join('')}</div></div>
+  <div class="sec"><h2>Shot design</h2>
+    ${row('Named shot', `<input id="sdNamed" list="sdNamedList" placeholder="Search: Kubrick stare, dirty single, Ozu…" value="${esc((c.shot && c.shot.named) || '')}"><datalist id="sdNamedList">${NAMED.map(n => `<option value="${esc(n[0])}">`).join('')}</datalist>`)}
+    ${[['size', 'Size'], ['angle', 'Height / angle'], ['pos', 'Position'], ['frame', 'Framing'], ['move', 'Movement']].map(([k, l]) => row(l, `<select data-sd="${k}">${SHOT[k].map((v, i) => `<option value="${esc(v)}" ${(c.shot && c.shot[k]) === v ? 'selected' : ''}>${i ? esc(v) : '—'}</option>`).join('')}</select>`)).join('')}
+    ${row('Extra', `<input type="text" data-sd="extra" value="${esc((c.shot && c.shot.extra) || '')}" placeholder="e.g. rain running down the glass">`)}
+    <div class="btns"><button data-sd-go class="pri" title="Place the camera for this size, angle and position on the focus person">Frame it</button><button data-sd-clear>Clear</button></div>
+    <div class="hint">Size, angle and position move the camera. Framing, movement and the extra note go into the prompt.</div></div>
   <div class="sec"><h2>Lens <span class="code">${esc(CAT.optics[c.O].name)}</span></h2>${btns('O', CAT.optics, c.O, 'data-cam')}
     ${row('Stop', `<select data-camf="N">${stops.map(s => `<option value="${s}" ${Math.abs(s - N) < .01 ? 'selected' : ''}>${O.f < 30 && s < 2 ? '' : ''}T${s}</option>`).join('')}</select>`)}
     ${row('Focus on', `<select data-camf="focus"><option value="">Nearest to centre</option>${doc.people.map(p => `<option ${c.focus === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`)}
@@ -594,6 +601,18 @@ function tour(i = 0) { let el = document.getElementById('tour'); if (!el) { el =
 $('#tourBtn').onclick = () => setTimeout(() => tour(0), 50);
 addEventListener('keydown', (e) => { const t = document.getElementById('tour'); if (t && !t.hidden && e.key === 'Escape') tour(TOUR.length); }, true);
 try { if (!localStorage.getItem('lukuluku-tour') && !FIXEDQ) setTimeout(() => tour(0), 2500); } catch (_) { }
+
+/* ---------------- shot design (named shots) ---------------- */
+function shotFrame() { const sh = doc.cam.shot || {}; const P = shotPlacement(sh); const fp = engine.focusPerson() || doc.people[0]; if (!fp) { toast('Add a person first'); return; }
+  if (P.ots && doc.people.length > 1) { const other = doc.people.find(p => p.id !== fp.id); const cov = coverage(engine, [fp.name, other.name]); const o = cov.find(x => x.name.startsWith(`Over ${other.name}'s`)) || cov[2];
+    if (o) { Object.assign(doc.cam, o.cam, { focus: fp.name }); } }
+  else { const r = frameCam(engine, [fp.name], P.size || 'MS', doc.cam.O, P.az, P.el); if (r) Object.assign(doc.cam, r, { focus: fp.name }); }
+  if (P.height != null) doc.cam.pos[1] = P.height; else if (doc.cam.pos[1] < .12) doc.cam.pos[1] = .12;   // never below the floor
+  doc.cam.roll = P.roll; syncOrbit(); engine.applyLook(); renderCam(); commit('Shot: ' + (sh.named || sh.size || 'framed')); hudSoon(); }
+$('#p-cam').addEventListener('change', (e) => { const t = e.target;
+  if (t.id === 'sdNamed') { const n = NAMED.find(x => x[0].toLowerCase() === t.value.trim().toLowerCase()); doc.cam.shot = n ? { named: n[0], size: n[1], angle: n[2], pos: n[3], frame: n[4], move: n[5], extra: n[6] } : { ...(doc.cam.shot || {}), named: '' }; if (n) shotFrame(); else { renderCam(); commit(); } return; }
+  if (t.dataset.sd) { doc.cam.shot = { ...(doc.cam.shot || {}), [t.dataset.sd]: t.value, named: '' }; commit('Shot design'); if (['size', 'angle', 'pos'].includes(t.dataset.sd)) shotFrame(); else renderCam(); } });
+$('#p-cam').addEventListener('click', (e) => { if (e.target.closest('[data-sd-go]')) shotFrame(); if (e.target.closest('[data-sd-clear]')) { delete doc.cam.shot; renderCam(); commit('Shot design cleared'); } });
 const help = initHelp({ pane: $('#p-help'), showTab });
 if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help }; window.__tc = tc; }
 }

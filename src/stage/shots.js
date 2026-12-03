@@ -2,6 +2,7 @@
 import * as THREE from './three.bundle.js';
 import { CATALOG as CAT } from './catalog.js';
 import { describe, POSES, poseWord } from './characters.js';
+import { shotWords } from './shotcomp.js';
 import { OPTICS } from './engine.js';
 import { KIT, isLight, lightState, GELS } from './sets.js';
 import { PRESETS } from './sets.js';
@@ -110,11 +111,11 @@ export function buildPrompt(engine, opts = {}) {
   const comp = A.people.length ? A.people.map(q => `${q.p.name} ${q.xPos.replace('on the ', '').replace('in the ', '').replace(' of frame', '')}${q.dist > (A.main?.dist || 0) * 1.35 ? ' (further back)' : q !== A.main && q.dist < (A.main?.dist || 1) * .7 ? ' (foreground, soft)' : ''}`).join('; ') : '';
   const note = opts.note || doc.cam.note || '';
   const focusLine = A.focus ? `Focus on ${A.focus}.` : '';
-  const camLine = `${cap(A.shotSize)}, ${A.angle} camera`;
+  const sw = shotWords(doc.cam.shot, style); const camLine = `${cap(A.shotSize)}, ${A.angle} camera${sw ? ', ' + sw : ''}${style === 'video' && doc.cam.shot?.move ? '' : ''}`;
   const control = opts.control ? `Use the attached control images: match the composition and scale of the depth map, match every body position to the pose skeletons, and use the ID mask legend (${opts.legend || 'see legend'}) to keep each person where they are. ` : '';
   if (style === 'json') return JSON.stringify(shotJSON(engine, A, W), null, 2);
-  if (style === 'mj') return [`cinematic film still, ${note ? note + ', ' : ''}${A.shotSize}, ${A.angle} camera`, ...A.people.map(q => `${describe(q.p)}, ${q.pose}, ${q.xPos}, ${q.facing}${q.eyeline ? ', ' + q.eyeline : ''}`), `set: ${set}`, ...A.lights, W.light, W.lens, W.atmo, W.glass, W.diff, W.col, W.med].filter(Boolean).join(', ') + ` --ar ${arString(doc.look.A)} --style raw`;
-  if (style === 'video') return [`Cinematic live-action shot. ${note ? cap(note) + '. ' : ''}${camLine}. ${focusLine}`, ...lines.map(l => `- ${l}.`), `Set — ${set}.`, A.props.length ? `In frame — ${A.props.join(', ')}.` : '', `Camera — ${W.lens}; held shot with subtle natural movement unless the action says otherwise.`, `Lighting — ${W.light}.`, A.lights.length && `Lights — ${A.lights.join('; ')}.`, W.atmo && `Atmosphere — ${W.atmo}.`, W.glass && `Glass — ${W.glass}.`, W.diff && `Filtration — ${W.diff}.`, `Look — ${W.col}.`, `Format — ${W.med}; ${W.ar} aspect ratio.`, control && `Reference — ${control}`, 'Photorealistic, natural skin texture, no text or captions.'].filter(Boolean).join('\n');
+  if (style === 'mj') return [`cinematic film still, ${note ? note + ', ' : ''}${A.shotSize}, ${A.angle} camera${sw ? ', ' + sw : ''}`, ...A.people.map(q => `${describe(q.p)}, ${q.pose}, ${q.xPos}, ${q.facing}${q.eyeline ? ', ' + q.eyeline : ''}`), `set: ${set}`, ...A.lights, W.light, W.lens, W.atmo, W.glass, W.diff, W.col, W.med].filter(Boolean).join(', ') + ` --ar ${arString(doc.look.A)} --style raw`;
+  if (style === 'video') return [`Cinematic live-action shot. ${note ? cap(note) + '. ' : ''}${camLine}. ${focusLine}`, ...lines.map(l => `- ${l}.`), `Set — ${set}.`, A.props.length ? `In frame — ${A.props.join(', ')}.` : '', `Camera — ${W.lens}; ${doc.cam.shot?.move ? doc.cam.shot.move : 'held shot with subtle natural movement unless the action says otherwise'}.`, `Lighting — ${W.light}.`, A.lights.length && `Lights — ${A.lights.join('; ')}.`, W.atmo && `Atmosphere — ${W.atmo}.`, W.glass && `Glass — ${W.glass}.`, W.diff && `Filtration — ${W.diff}.`, `Look — ${W.col}.`, `Format — ${W.med}; ${W.ar} aspect ratio.`, control && `Reference — ${control}`, 'Photorealistic, natural skin texture, no text or captions.'].filter(Boolean).join('\n');
   return [`${control}Cinematic film still. ${note ? cap(note) + '. ' : ''}${camLine}. ${focusLine}`, lines.map(l => cap(l) + '.').join(' '), comp && `Blocking: ${comp}.`, `Set: ${set}${A.props.length ? '; in frame: ' + A.props.join(', ') : ''}.`, A.lights.length && `Lights: ${A.lights.join('; ')}.`, `${cap(W.light)}.`, `${cap(W.lens)}.`, W.atmo && `${cap(W.atmo)}.`, W.glass && `${cap(W.glass)}.`, W.diff && `${cap(W.diff)}.`, `${cap(W.col)}.`, `${cap(W.med)}.`, `${W.ar} aspect ratio.`, 'Photorealistic, natural skin texture, true-to-life skin tones.'].filter(Boolean).join(' ');
 }
 
@@ -181,13 +182,17 @@ export function frameCam(engine, names, size = 'MS', O = 'O1', az = 0, el = 0, a
   const target = new THREE.Vector3(c.x, tgtY, c.z);
   const pos = target.clone().addScaledVector(dir, d * Math.cos(el * D2R)); pos.y = tgtY + d * Math.sin(el * D2R) + (el ? 0 : eye - tgtY) * .0;
   if (!el) pos.y = eye - (eye - tgtY) * .15;
+  // photographed locations have real walls: keep the camera on this side of them
+  const locs = doc.objects.filter(o => o.type.startsWith('loc_')).map(o => engine.ents.get(o.id)).filter(Boolean);
+  if (locs.length) { const v = pos.clone().sub(target); const dist = v.length(); const rc = new THREE.Raycaster(target, v.normalize(), .05, dist);
+    const hit = rc.intersectObjects(locs, true).find(x => x.object.isMesh); if (hit) pos.copy(target).addScaledVector(v, Math.max(.6, hit.distance - .3)); }
   return { pos: pos.toArray(), target: target.toArray(), O, focus: ppl[0].name };
 }
 const SENSOR_W_HALF = 24.89 / 2;
 
 /* is a point inside a solid set piece (walls excluded: they are wild) */
 export function insideSolid(engine, p) {
-  for (const o of engine.doc.objects) { if (['floor', 'wall', 'doorwall', 'windowwall', 'windowlight', 'bulb', 'tube', 'neon', 'streetlight'].includes(o.type)) continue; const g = engine.ents.get(o.id); if (!g) continue;
+  for (const o of engine.doc.objects) { if (['floor', 'wall', 'doorwall', 'windowwall', 'windowlight', 'bulb', 'tube', 'neon', 'streetlight'].includes(o.type) || o.type.startsWith('loc_')) continue; const g = engine.ents.get(o.id); if (!g) continue;
     const b = new THREE.Box3().setFromObject(g).expandByScalar(.12); if (b.containsPoint(p)) return o; }
   return null;
 }
