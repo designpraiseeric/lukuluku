@@ -8,6 +8,7 @@ import { applyPose } from './characters.js';
 import { prefetchAll, syncReal } from './real.js';
 import { PoseEditor, HANDS } from './poseedit.js';
 import { initLookPanel } from './lookpanel.js';
+import { initHelp } from './help.js';
 import { ensureGradeShape } from './grade.js';
 import { buildPrompt, analyse, coverage, shotJSON, frameCam, FRAMES } from './shots.js';
 import { zip, storyboardPDF, canvasBlob } from './exports.js';
@@ -557,5 +558,6 @@ if (window.LUKULUKU_REPO) { const b = $('#backLab'); if (b) b.hidden = false;
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('../sw.js', { scope: '../' }).then(r => r.addEventListener('updatefound', () => { const n = r.installing; n && n.addEventListener('statechange', () => { if (n.state === 'installed' && navigator.serviceWorker.controller) toast('Update ready: reopen Lukuluku to use it'); }); })).catch(() => { }); }
 (async () => { if (!window.claude?.use) return; downloads = await window.claude.use('downloads'); sample = await window.claude.use('sample'); $('#saveProj').hidden = !canSave(); renderAll(); })();
 lookPanel = initLookPanel({ el: $('#p-grade'), vp: $('#cv').parentElement, engine, getDoc: () => doc, commit, toast });
-if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector }; window.__tc = tc; }
+const help = initHelp({ pane: $('#p-help'), showTab });
+if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help }; window.__tc = tc; }
 }

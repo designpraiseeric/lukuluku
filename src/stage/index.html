@@ -106,6 +106,15 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
 #keys dt{font-family:"Google Sans Code",monospace;white-space:nowrap}#keys kbd{border:1px solid var(--line,#3a3a3e);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font:inherit;font-size:12px}
 .jchips{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.jchips button{padding:4px 8px;font-size:12px;min-height:30px}
 .hint{font-size:12px;color:var(--dim);margin:4px 0 8px;line-height:1.4}
+.ihelp{all:unset;cursor:pointer;color:var(--dim);font-size:11px;padding:0 2px;line-height:1;opacity:.75}.ihelp:hover,.ihelp:focus-visible{color:#d903ee;opacity:1}
+#helpTip{position:fixed;z-index:90;background:#17171a;border:1px solid #3a3a40;border-radius:10px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.55);font-size:13px;line-height:1.4;display:flex;flex-direction:column;gap:4px}#helpTip[hidden]{display:none}
+#helpTip b{font-size:13px}#helpTip span{color:#cfcfd4}#helpTip button{align-self:flex-start;margin-top:4px;background:none;border:0;padding:2px 0;color:#e08cf0;font:inherit;cursor:pointer;min-height:0}
+.help{font-size:13px;line-height:1.5;padding:0 12px 24px}.help section{margin:0 -8px}.help .hbar{display:flex;gap:6px;position:sticky;top:0;background:var(--panel,#121214);padding:4px 0 8px;z-index:2}.help .hbar input{flex:1}
+.help .htoc{margin:0 0 10px}.help .htoc summary{cursor:pointer;color:var(--dim)}.help .htoc a{display:block;padding:3px 0 3px 10px;cursor:pointer;color:inherit;text-decoration:none}.help .htoc a:hover{color:#e08cf0}.help .htoc .hpart{margin:8px 0 2px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.help h2.hpart{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#d903ee;margin:22px 0 6px;border-top:1px solid var(--line,#2a2a2e);padding-top:12px}
+.help section{padding:6px 8px;margin:0 -8px;border-radius:8px;scroll-margin-top:52px}.help section h3{margin:4px 0;font-size:14px}.help .hshort{color:#cfcfd4;font-style:italic;margin:2px 0 6px}
+.help dl{display:grid;grid-template-columns:minmax(90px,max-content) 1fr;gap:4px 10px;margin:6px 0}.help dt{font-weight:600}.help dd{margin:0}.help ul,.help ol{padding-left:18px;margin:6px 0}.help kbd{border:1px solid #3a3a3e;border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:12px}
+.help a[data-go]{color:#e08cf0;cursor:pointer}.help section.flash{animation:hflash 1.6s ease-out}@keyframes hflash{0%{background:rgba(217,3,238,.28)}100%{background:transparent}}
 </style>
 </head>
 <body>
@@ -143,12 +152,13 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
    <div class="tools" id="tools"></div>
   </section>
   <aside class="r" id="right">
-   <div class="tabs" role="tablist"><button data-t="insp" class="on">Selected</button><button data-t="cam">Camera &amp; look</button><button data-t="shots">Shots</button><button data-t="grade">Grade</button><button data-t="prompt">Prompt</button></div>
+   <div class="tabs" role="tablist"><button data-t="insp" class="on">Selected</button><button data-t="cam">Camera &amp; look</button><button data-t="shots">Shots</button><button data-t="grade">Grade</button><button data-t="prompt">Prompt</button><button data-t="help">Help</button></div>
    <div class="pane on" id="p-insp"></div>
    <div class="pane" id="p-cam"></div>
    <div class="pane" id="p-shots"></div>
    <div class="pane" id="p-grade"></div>
    <div class="pane" id="p-prompt"></div>
+   <div class="pane" id="p-help"></div>
   </aside>
  </div>
 </div>
@@ -170,6 +180,6 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
 <dt><kbd>M</kbd> · <kbd>G</kbd></dt><dd>Move</dd><dt><kbd>R</kbd></dt><dd>Rotate</dd><dt><kbd>S</kbd></dt><dd>Scale (people scale evenly)</dd>
 <dt>Drag empty space</dt><dd>Orbit · right-drag pans · wheel zooms</dd></dl>
 <p style="font-size:12px;color:var(--dim);margin:14px 0 0">On a Mac, <kbd>Cmd</kbd> works wherever <kbd>Ctrl</kbd> is shown. Shortcuts pause while you type in a field.</p>
-<div style="text-align:right;margin-top:12px"><button id="keysClose">Close</button></div></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><span style="font-size:12px;color:var(--dim)">Everything else is in the <b>Help</b> tab, and every control has a hint: hover it, or long-press on a phone.</span><button id="keysClose">Close</button></div></div></div>
 </body>
 </html>
