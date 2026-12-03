@@ -115,28 +115,45 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
 .help section{padding:6px 8px;margin:0 -8px;border-radius:8px;scroll-margin-top:52px}.help section h3{margin:4px 0;font-size:14px}.help .hshort{color:#cfcfd4;font-style:italic;margin:2px 0 6px}
 .help dl{display:grid;grid-template-columns:minmax(90px,max-content) 1fr;gap:4px 10px;margin:6px 0}.help dt{font-weight:600}.help dd{margin:0}.help ul,.help ol{padding-left:18px;margin:6px 0}.help kbd{border:1px solid #3a3a3e;border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:12px}
 .help a[data-go]{color:#e08cf0;cursor:pointer}.help section.flash{animation:hflash 1.6s ease-out}@keyframes hflash{0%{background:rgba(217,3,238,.28)}100%{background:transparent}}
+button.ico{min-width:36px;padding-left:8px;padding-right:8px;font-size:17px;line-height:1}
+.pop-r{left:auto;right:0}.pop button small,.pop .mi small{display:block;font-size:11px;color:var(--dim);margin-top:1px}.pop .mi{display:block;padding:7px 10px;border-radius:6px;color:var(--text);text-decoration:none}.pop .mi:hover{background:var(--btn)}
+@media (max-width:1460px){#lookCode{display:none}}
+.sec.fold>h2{cursor:pointer;user-select:none;justify-content:flex-start}.sec.fold>h2>span,.sec.fold>h2>.btns,.sec.fold>h2>button{margin-left:auto}.sec.fold>h2::before{content:'▾';font-size:10px;margin-right:4px;transition:transform .15s;display:inline-block}.sec.fold.closed>h2::before{transform:rotate(-90deg)}.sec.fold.closed>:not(h2){display:none!important}.sec.fold.closed>h2{margin-bottom:0}
+.tools kbd{font:10px var(--mono);opacity:.6;margin-left:4px}
+#tour{position:fixed;inset:0;z-index:95;pointer-events:none}#tour[hidden]{display:none}#tour .ring{position:fixed;border:2px solid var(--accent);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.55);transition:all .25s}
+#tour .card{position:fixed;pointer-events:auto;width:min(340px,calc(100vw - 24px));background:#17171a;border:1px solid #3a3a40;border-radius:12px;padding:14px 16px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-size:14px;line-height:1.45}
+#tour .card b{display:block;font-size:15px;margin-bottom:4px}#tour .card .tb{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px}#tour .card .tb span{font-size:12px;color:var(--dim)}
+@media(max-width:1000px){
+ header{gap:6px;padding:6px 8px}header .btns button,header button,header select{min-height:36px;padding:6px 9px;font-size:13px}.brand b{font-size:17px}#backLab{display:none!important}
+ .vp{position:sticky;top:0;z-index:20;height:min(60vw,44vh);min-height:220px;border-bottom:1px solid var(--line)}
+ #right{scroll-margin-top:calc(min(60vw,44vh) + 4px)}
+}
 </style>
 </head>
 <body>
 <div class="app">
  <header>
-  <a id="backLab" href="../lab.html" hidden style="color:var(--dim);text-decoration:none;font-size:13px;white-space:nowrap" title="The classic look lab with the calibrated reference plates">Classic lab</a>
+  <a id="backLab" href="../lab.html" hidden data-moved="project-menu" style="color:var(--dim);text-decoration:none;font-size:13px;white-space:nowrap" title="The classic look lab with the calibrated reference plates">Classic lab</a>
   <h1 class="brand" title="Lukuluku Stage, by DesignPraise"><svg class="mark" viewBox="-120 -60 240 120" aria-hidden="true"><path d="M -28.4 -35.2 A46 46 0 1 0 -12 0 A12 12 0 0 1 12 0 A46 46 0 1 1 28.4 35.2" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><polygon points="72,-24 80,-16 72,-8 64,-16" fill="#ffa800"/></svg><b>lukuluku</b><span>Stage</span><small>by <i>DesignPraise</i></small></h1>
   <select id="preset" aria-label="Set preset" style="width:auto;max-width:230px"></select>
-  <button id="resetScene" title="Put this scene back to how the preset starts (can be undone)">Reset scene</button>
   <div class="btns" role="group" aria-label="View">
    <button id="vShot" class="on" title="Look through the shot camera (V)">Shot view</button>
    <button id="vStage" title="Free view for blocking (V)">Stage view</button>
   </div>
   <div class="btns" role="group" aria-label="People"><button id="pReal" class="on" title="Realistic people built from each person's settings (age, heritage, skin, hair, outfit). Blocking shows simple figures that load instantly.">Realistic</button><button id="pBlock" title="Simple blocking figures">Blocking</button></div>
   <span id="realLoad" class="code" style="display:none" aria-live="polite"></span>
-  <span class="histw"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button><button id="histBtn" title="History: every step, by name (Ctrl+H)" aria-expanded="false">History</button><div id="histPop" class="pop" hidden role="dialog" aria-label="History"></div></span>
+  <span class="histw"><button id="undo" class="ico" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button id="redo" class="ico" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button><button id="histBtn" title="History: every step, by name (Ctrl+H)" aria-expanded="false">History</button><div id="histPop" class="pop" hidden role="dialog" aria-label="History"></div></span>
   <span class="sp"></span>
   <span class="code" id="lookCode"></span>
   <select id="quality" aria-label="Render quality" style="width:auto"><option value="1">Full res</option><option value="0.66">Balanced</option><option value="0.45">Draft</option></select>
   <button id="keysBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
-  <button id="saveProj" title="Download this project as .json">Save project</button>
-  <label class="btn"><button id="openProj" title="Open a saved project">Open…</button><input id="openFile" type="file" accept=".json,application/json" hidden></label>
+  <span class="histw"><button id="projBtn" aria-expanded="false" aria-haspopup="menu">Project ▾</button><div id="projPop" class="pop pop-r" hidden role="menu">
+   <button id="resetScene" role="menuitem">Reset scene<small>back to how the preset starts · undoable</small></button>
+   <button id="saveProj" role="menuitem">Save project<small>download everything as .json</small></button>
+   <button id="openProj" role="menuitem">Open project…<small>a .json saved before</small></button>
+   <button id="tourBtn" role="menuitem">Take the tour<small>60 seconds around the screen</small></button>
+   <a id="backLab2" href="../lab.html" role="menuitem" class="mi">Classic lab<small>the original look lab with reference plates</small></a>
+  </div><input id="openFile" type="file" accept=".json,application/json" hidden></span>
  </header>
  <div class="main">
   <aside id="left">

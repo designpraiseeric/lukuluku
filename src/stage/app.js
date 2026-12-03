@@ -108,7 +108,8 @@ cv.addEventListener('pointerup', e => { if (!down) return; const moved = Math.hy
   const nx = (px - vp.x) / vp.w * 2 - 1, ny = (py - vp.y) / vp.h * 2 - 1; if (Math.abs(nx) > 1 || Math.abs(ny) > 1) return;
   if (pose.on && pose.pick(nx, ny)) return;
   select(engine.pick(nx, ny)); });
-function select(id) { if (pose.on && pose.p && pose.p.id !== id) poseEditStop(); engine.select(id); attachGizmo(); renderLists(); renderInspector(); if (id) showTab('insp'); }
+const narrow = () => matchMedia('(max-width:1000px)').matches;
+function select(id, fromList) { if (pose.on && pose.p && pose.p.id !== id) poseEditStop(); engine.select(id); attachGizmo(); renderLists(); renderInspector(); if (id) { showTab('insp'); if (narrow() && !fromList) $('#right').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
 
 /* ---------------- views ---------------- */
 function setView(v) { engine.view = v; $('#vShot').classList.toggle('on', v === 'shot'); $('#vStage').classList.toggle('on', v === 'stage');
@@ -120,7 +121,7 @@ $('#vShot').onclick = () => setView('shot'); $('#vStage').onclick = () => setVie
 function renderTools() {
   const t = $('#tools');
   if (engine.view === 'shot') t.innerHTML = `<button data-a="thirds" class="${$('#thirds').classList.contains('on') ? 'on' : ''}">Thirds</button><button data-a="saveShot" class="pri">Save shot</button><button data-a="passes">Passes</button><button data-a="toStage">Block in stage view</button>`;
-  else t.innerHTML = ['translate', 'rotate', 'scale'].map(m => `<button data-a="mode" data-m="${m}" class="${tc.getMode() === m ? 'on' : ''}">${{ translate: 'Move', rotate: 'Rotate', scale: 'Scale' }[m]}</button>`).join('') + `<button data-a="dup">Duplicate</button><button data-a="del">Delete</button><button data-a="camHere" title="Put the shot camera where this view is">Shot camera ← this view</button>`;
+  else t.innerHTML = ['translate', 'rotate', 'scale'].map(m => `<button data-a="mode" data-m="${m}" class="${tc.getMode() === m ? 'on' : ''}">${{ translate: 'Move', rotate: 'Rotate', scale: 'Scale' }[m]}<kbd>${{ translate: 'M', rotate: 'R', scale: 'S' }[m]}</kbd></button>`).join('') + `<button data-a="dup">Duplicate</button><button data-a="del">Delete</button><button data-a="camHere" title="Put the shot camera where this view is">Shot camera ← this view</button>`;
 }
 $('#tools').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
   if (a === 'thirds') { $('#thirds').classList.toggle('on'); renderTools(); placeThirds(); }
@@ -554,10 +555,45 @@ function frame(now) { requestAnimationFrame(frame); pose.place(); engine.render(
   if (acc > 800) { const ms = acc / frames; $('#hudR').textContent = `${ms.toFixed(0)} ms · ${engine.vp ? engine.vp.w + '×' + engine.vp.h : ''}`; if (!FIXEDQ && ms > 60 && engine.quality > .45 && ++slow > 3) { engine.quality = engine.quality > .7 ? .66 : .45; $('#quality').value = String(engine.quality); slow = 0; toast('Dropped render quality to keep it smooth'); } acc = frames = 0; placeThirds(); } }
 requestAnimationFrame(frame);
 addEventListener('resize', () => { placeThirds(); });
-if (window.LUKULUKU_REPO) { const b = $('#backLab'); if (b) b.hidden = false;
+$('#backLab2').hidden = !window.LUKULUKU_REPO;
+if (window.LUKULUKU_REPO) {
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('../sw.js', { scope: '../' }).then(r => r.addEventListener('updatefound', () => { const n = r.installing; n && n.addEventListener('statechange', () => { if (n.state === 'installed' && navigator.serviceWorker.controller) toast('Update ready: reopen Lukuluku to use it'); }); })).catch(() => { }); }
 (async () => { if (!window.claude?.use) return; downloads = await window.claude.use('downloads'); sample = await window.claude.use('sample'); $('#saveProj').hidden = !canSave(); renderAll(); })();
 lookPanel = initLookPanel({ el: $('#p-grade'), vp: $('#cv').parentElement, engine, getDoc: () => doc, commit, toast });
+
+/* ---------------- project menu, folding sections, first-run tour ---------------- */
+function togglePop(id, btn, on) { const p = $(id); on = on ?? p.hidden; p.hidden = !on; $(btn).setAttribute('aria-expanded', on); if (on) { p.style.left = ''; p.style.right = ''; const r = p.getBoundingClientRect(); if (r.left < 8) { p.style.left = '0'; p.style.right = 'auto'; } } }
+$('#projBtn').onclick = (e) => { e.stopPropagation(); toggleHist(false); togglePop('#projPop', '#projBtn'); };
+$('#projPop').addEventListener('click', (e) => { if (e.target.closest('button, a')) togglePop('#projPop', '#projBtn', false); });
+addEventListener('click', (e) => { if (!$('#projPop').hidden && !e.target.closest('#projPop')) togglePop('#projPop', '#projBtn', false); });
+const FOLDS = 'lukuluku-folds'; const folds = (() => { try { return JSON.parse(localStorage.getItem(FOLDS) || '{}'); } catch (_) { return {}; } })();
+const secKey = (h) => (h.firstChild && h.firstChild.nodeType === 3 ? h.firstChild.textContent : h.textContent).trim().split('\n')[0];
+function foldify() { for (const sec of document.querySelectorAll('#right .sec, #left .sec')) { const h = sec.querySelector(':scope > h2'); if (!h || sec.classList.contains('fold')) continue;
+  sec.classList.add('fold'); const k = secKey(h); if (folds[k]) sec.classList.add('closed'); h.setAttribute('role', 'button'); h.tabIndex = 0; h.setAttribute('aria-expanded', !folds[k]); } }
+document.addEventListener('click', (e) => { const h = e.target.closest('.sec.fold > h2'); if (!h || e.target.closest('button, select, input, a, label')) return; const sec = h.parentElement; const c = sec.classList.toggle('closed'); h.setAttribute('aria-expanded', !c); folds[secKey(h)] = c; try { localStorage.setItem(FOLDS, JSON.stringify(folds)); } catch (_) { } });
+document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sec.fold > h2')) { e.preventDefault(); e.target.click(); } });
+new MutationObserver(() => foldify()).observe(document.body, { childList: true, subtree: true }); foldify();
+
+const TOUR = [
+  ['#preset', 'Scenes', 'Start from a ready-made scene here. The Project menu resets it, saves it or opens a saved one.'],
+  ['#vp', 'The picture', 'This is the shot camera. Drag to orbit, pinch or wheel to zoom. Tap a person or set piece to select it. V switches to the free stage view for moving things.'],
+  ['#castList', 'Cast, set and lights', 'Everyone and everything in the scene. Tap a name to select it; lights have their own list with on/off switches.'],
+  ['#right .tabs', 'Settings', 'Selected shows whatever you picked: pose, outfit, eyeline. Camera & look frames the shot (or press 1–7), Grade colours it, Shots and Prompt export it.'],
+  ['#undo', 'Undo and History', 'Every change can be undone, and History names each step so you can jump back several at once.'],
+  ['[data-t="help"]', 'Help is everywhere', 'Hover any control (or long-press on a phone) for a hint; the ⓘ beside a setting opens its page in this manual. ? lists every shortcut.'],
+];
+function tour(i = 0) { let el = document.getElementById('tour'); if (!el) { el = document.createElement('div'); el.id = 'tour'; el.innerHTML = '<div class="ring"></div><div class="card" role="dialog" aria-live="polite"></div>'; document.body.appendChild(el); }
+  if (i >= TOUR.length) { el.hidden = true; try { localStorage.setItem('lukuluku-tour', '1'); } catch (_) { } return; }
+  const [sel, title, text] = TOUR[i], t = document.querySelector(sel); if (!t || !t.offsetParent) return tour(i + 1); t.scrollIntoView({ block: 'nearest' });
+  el.hidden = false; const r = t.getBoundingClientRect(), ring = el.querySelector('.ring'), card = el.querySelector('.card'), pad = 6;
+  Object.assign(ring.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: Math.min(r.height, innerHeight * .7) + pad * 2 + 'px' });
+  card.innerHTML = `<b>${title}</b>${text}<div class="tb"><span>${i + 1} of ${TOUR.length}</span><span style="display:flex;gap:6px"><button data-t-skip>Skip</button><button class="pri" data-t-next>${i + 1 < TOUR.length ? 'Next' : 'Done'}</button></span></div>`;
+  const cw = card.offsetWidth, ch = card.offsetHeight; let x = Math.min(Math.max(12, r.left), innerWidth - cw - 12), y = r.bottom + 14; if (y + ch > innerHeight - 12) y = Math.max(12, r.top - ch - 14); if (y < 12 || (y < r.bottom && y + ch > r.top)) { y = Math.max(12, innerHeight / 2 - ch / 2); x = Math.max(12, innerWidth / 2 - cw / 2); }
+  card.style.left = x + 'px'; card.style.top = y + 'px';
+  card.querySelector('[data-t-next]').onclick = () => tour(i + 1); card.querySelector('[data-t-skip]').onclick = () => tour(TOUR.length); card.querySelector('[data-t-next]').focus(); }
+$('#tourBtn').onclick = () => setTimeout(() => tour(0), 50);
+addEventListener('keydown', (e) => { const t = document.getElementById('tour'); if (t && !t.hidden && e.key === 'Escape') tour(TOUR.length); }, true);
+try { if (!localStorage.getItem('lukuluku-tour') && !FIXEDQ) setTimeout(() => tour(0), 2500); } catch (_) { }
 const help = initHelp({ pane: $('#p-help'), showTab });
 if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help }; window.__tc = tc; }
 }

@@ -22,25 +22,26 @@ export const HELP = [
     body: `<p>Lukuluku Stage is a small virtual film set that runs in your browser or as the Android app. You place people and set pieces, light them, choose a lens and a framing, give the picture a look, and save shots. From any shot you can export a storyboard PDF, an AI-image or video prompt, control images (depth, pose skeletons, ID mask) and a colour LUT for your editor.</p>
     <p>Everything you see is live 3D: orbit around it, change anything and the frame updates. Nothing is uploaded anywhere; your work stays on this device until you save a project file.</p>` },
   { id: 'screen', title: 'The screen', short: 'Top bar: scene, view and history. Left: cast, set and lights. Centre: the viewport. Right: tabs for the selection, camera and look, shots, grade, prompt and this manual.',
-    body: dl([['Top bar', 'Scene menu and Reset scene, Shot view / Stage view, Realistic / Blocking people, Undo, Redo, History, render quality, the shortcut sheet (?), Save project and Open.'],
+    body: dl([['Top bar', 'Scene menu, Shot view / Stage view, Realistic / Blocking people, Undo (↶), Redo (↷), History, render quality, the shortcut sheet (?) and the Project menu (reset, save, open, tour).'],
       ['Left panel', 'Cast (people), Set (set pieces and the kit to add more) and Lights. Click a name to select it.'],
       ['Viewport', 'The picture. In shot view it is exactly what the shot camera sees; in stage view it is a free working view of the whole set.'],
       ['Tool bar', 'Under the viewport. Its buttons change with the view: Thirds, Save shot and Passes in shot view; Move, Rotate, Scale and friends in stage view.'],
-      ['Right tabs', 'Selected (whatever is selected, or the set when nothing is), Camera &amp; look, Shots, Grade, Prompt and Help.']]) },
+      ['Right tabs', 'Selected (whatever is selected, or the set when nothing is), Camera &amp; look, Shots, Grade, Prompt and Help. Click a section heading to fold it away; the app remembers which you folded.'], ['On a phone', 'The picture stays pinned at the top while you scroll the lists and settings under it. Selecting something scrolls to its settings.']]) },
   { id: 'quickstart', title: 'Your first shot in two minutes', short: 'Pick a scene, adjust people, frame, light, save the shot.',
     body: `<ol><li>Pick a scene from the menu at the top left (or start from <b>Empty stage</b>).</li>
     <li>Click a person in the viewport or in the Cast list. In <b>Selected</b> change their pose, outfit and where they look.</li>
     <li>Press <b>V</b> for stage view and drag them where you want (Move), or turn them (Rotate).</li>
     <li>Back in shot view (<b>V</b>), press a number key: <b>1</b> extreme close-up … <b>7</b> extreme wide, or use <b>Camera &amp; look</b> for lens, angle and lighting.</li>
     <li>Press <b>Save shot</b>. Repeat for the next angle. The <b>Shots</b> tab turns them into a storyboard, prompts and packs.</li></ol>
-    <p>Made a mess? <b>Ctrl Z</b> undoes, <b>History</b> jumps back several steps, <b>Reset scene</b> starts the scene over.</p>` },
+    <p>Made a mess? <b>Ctrl Z</b> undoes, <b>History</b> jumps back several steps, <b>Project → Reset scene</b> starts the scene over.</p>` },
 
   { part: 'Scenes and projects' },
   { id: 'preset', title: 'Scene menu', short: 'Load a ready-made scene. Switching is an undo step, so Ctrl+Z brings your last scene back.',
     body: `<p>Each scene is a set, a cast in place, a lighting look and a starting camera. Picking one replaces what is on stage; it is recorded in the history, so <b>Undo</b> brings back what you had.</p>
     <p>Scenes available now:</p>${ul(Object.values(PRESETS).map((p) => `<b>${esc(p.label)}</b>${p.desc ? ': ' + esc(p.desc) : ''}`))}` },
+  { id: 'project', title: 'Project menu', short: 'Reset the scene, save or open a project, take the tour.', body: dl([['Reset scene', 'Back to how the preset starts (undoable).'], ['Save project', 'Download everything as a .json file.'], ['Open project…', 'Load a .json saved before.'], ['Take the tour', 'A one-minute walk around the screen.'], ['Classic lab', 'The original look lab (web app only).']]) },
   { id: 'reset', title: 'Reset scene', short: 'Put the current scene back exactly as the preset starts. Can be undone.',
-    body: `<p>Throws away every change to the current scene (people, set, lights, camera, look) and loads the preset fresh. It is one step in the history: press <b>Ctrl Z</b> to get your version back. To reset only one person's pose, use <b>Reset pose</b> in their Pose section (<b>Shift R</b>).</p>` },
+    body: `<p>In the <b>Project</b> menu. Throws away every change to the current scene (people, set, lights, camera, look) and loads the preset fresh. It is one step in the history: press <b>Ctrl Z</b> to get your version back. To reset only one person's pose, use <b>Reset pose</b> in their Pose section (<b>Shift R</b>).</p>` },
   { id: 'sky', title: 'Sky', short: 'What is outside: night, day, golden hour, dusk or studio black. Outdoor scenes get a full sky with a horizon.',
     body: `<p>Sets the colour behind the set and, for outdoor scenes, the sky dome with its horizon and sun. Night and dusk also light the windows of buildings from the outdoor kit. The sun's direction and strength come from the lighting look (Camera &amp; look → Lighting).</p>` },
   { id: 'ambient', title: 'Ambient', short: 'Fill light from everywhere at once. Low for moody scenes, higher to see into shadows.',
@@ -209,7 +210,7 @@ export const HELP = [
 /* ---------------- which control opens which section ---------------- */
 export const BIND = [
   ['#preset', 'preset'], ['#resetScene', 'reset'], ['#vShot', 'views'], ['#vStage', 'views'], ['#pReal', 'people-mode'], ['#pBlock', 'people-mode'],
-  ['#undo', 'undo'], ['#redo', 'undo'], ['#histBtn', 'history'], ['#quality', 'quality'], ['#keysBtn', 'keys'], ['#saveProj', 'saveproj'], ['#openProj', 'openproj'],
+  ['#projBtn', 'project'], ['#tourBtn', 'about'], ['#backLab2', 'classic'], ['#tour button', 'about'], ['#undo', 'undo'], ['#redo', 'undo'], ['#histBtn', 'history'], ['#quality', 'quality'], ['#keysBtn', 'keys'], ['#saveProj', 'saveproj'], ['#openProj', 'openproj'],
   ['#addPerson', 'addperson'], ['#realAll', 'offline'], ['#kitSel', 'kit'], ['#addObj', 'kit'], ['#lightSel', 'lights'], ['#addLight', 'lights'], ['[data-toggle]', 'lights'],
   ['#castList .it', 'select'], ['#setList .it', 'select'], ['#lightList .it', 'lights'], ['#backLab', 'classic'], ['#lookCode', 'lookcode'],
   ['[data-a="thirds"]', 'thirds'], ['[data-a="saveShot"]', 'saveshot'], ['[data-a="passes"]', 'passes'], ['[data-a="toStage"]', 'tostage'],
@@ -261,13 +262,13 @@ export function initHelp({ pane, showTab }) {
   // hints: one floating card, on hover (desktop) or long-press (touch)
   const tip = document.createElement('div'); tip.id = 'helpTip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true; document.body.appendChild(tip);
   let tT, cur = null, hideT;
-  const show = (el) => { const h = byId[el.dataset.help]; if (!h) return; cur = el;
+  const show = (el) => { const h = byId[el.dataset.help]; if (!h || el.getAttribute('aria-expanded') === 'true' || !el.isConnected) return; cur = el;
     tip.innerHTML = `<b>${esc(h.title)}</b><span>${esc(el.dataset.tip || h.short)}</span><button type="button" data-go="${h.id}">More in the manual ›</button>`; tip.hidden = false;
     const r = el.getBoundingClientRect(), tw = Math.min(320, innerWidth - 16); tip.style.width = tw + 'px';
     const th = tip.offsetHeight; let x = Math.min(Math.max(8, r.left), innerWidth - tw - 8), y = r.bottom + 8; if (y + th > innerHeight - 8) y = Math.max(8, r.top - th - 8);
     tip.style.left = x + 'px'; tip.style.top = y + 'px'; };
   const hide = () => { tip.hidden = true; cur = null; };
-  document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const el = e.target.closest('[data-help]'); clearTimeout(tT);
+  document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const el = e.target.closest('[data-help]:not([aria-expanded="true"])'); clearTimeout(tT);
     if (el === cur) { clearTimeout(hideT); return; } if (e.target.closest('#helpTip')) { clearTimeout(hideT); return; } if (!el) { hideT = setTimeout(hide, 250); return; } tT = setTimeout(() => show(el), 450); });
   let lp; document.addEventListener('pointerdown', (e) => { if (e.target.closest('#helpTip')) return; hide(); if (e.pointerType !== 'touch') return; const el = e.target.closest('[data-help]'); if (!el) return; lp = setTimeout(() => show(el), 550); });
   document.addEventListener('pointerup', () => clearTimeout(lp)); document.addEventListener('pointercancel', () => clearTimeout(lp)); document.addEventListener('scroll', hide, true);
