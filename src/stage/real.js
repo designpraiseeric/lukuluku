@@ -25,6 +25,22 @@ function half(u16) {   // float16 -> float32
   return out;
 }
 const texCache = new Map(); const TL = new THREE.TextureLoader();
+/* eyes: the item's UVs miss the iris, so colour each eyeball by direction from its own centre instead:
+   pupil, iris with a darker limbal ring, and an off-white sclera that greys toward the back */
+function eyeColours(g, r) {
+  const p = g.attributes.position, n = p.count, col = new Float32Array(n * 3);
+  let cx = 0; for (let i = 0; i < n; i++) cx += p.getX(i); cx /= n;
+  const side = (i) => p.getX(i) < cx ? 0 : 1, cen = [new THREE.Vector3(), new THREE.Vector3()], cnt = [0, 0];
+  for (let i = 0; i < n; i++) { const s = side(i); cen[s].x += p.getX(i); cen[s].y += p.getY(i); cen[s].z += p.getZ(i); cnt[s]++; }
+  cen.forEach((c, s) => c.multiplyScalar(1 / Math.max(1, cnt[s])));
+  const iris = new THREE.Color(r.eyeCol || '#3b2416').convertSRGBToLinear(), ring = iris.clone().multiplyScalar(.35), pupil = new THREE.Color(.012, .01, .01), sclera = new THREE.Color(.42, .39, .36), back = new THREE.Color(.2, .18, .17);
+  const v = new THREE.Vector3(), c = new THREE.Color();
+  for (let i = 0; i < n; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)).sub(cen[side(i)]).normalize(); const a = Math.acos(Math.max(-1, Math.min(1, v.z))) * 180 / Math.PI;
+    if (a < 7) c.copy(pupil); else if (a < 19) c.copy(iris).lerp(pupil, Math.max(0, (11 - a) / 4)).multiplyScalar(.85 + .3 * Math.sin(Math.atan2(v.y, v.x) * 23) ** 2);
+    else if (a < 23) c.copy(ring); else c.copy(sclera).lerp(back, Math.min(1, (a - 23) / 80));
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
 function tex(path, srgb = true) {
   if (!texCache.has(path)) { const t = TL.load(ROOT + path); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.flipY = true; t.anisotropy = 4; texCache.set(path, t); }
   return texCache.get(path);
@@ -51,7 +67,7 @@ export function recipe(p) {
   if (p.headwear && p.headwear !== 'none') items.push(HEADWEAR_ITEM[p.headwear] ? HEADWEAR_ITEM[p.headwear](f) : p.headwear + (f ? '_f' : ''));
   if (!f && p.facial && p.facial !== 'none') items.push('beard_' + ({ stubble: 'stubble', beard: 'full', moustache: 'moustache', goatee: 'goatee' }[p.facial]));
   const hairCol = p.age === 'elder' ? '#b9b6b0' : race === 'eu' && toneI >= 8 ? '#3a2616' : '#0e0a08';
-  return { body: `${race}_${p.sex}_${p.age}_${build}`, skin: `skin_${skinGroup}_${band}_${p.sex}`, tone: SKIN[toneI]?.hex || '#4e2c1e', items: [...new Set(items)], hairCol,
+  return { body: `${race}_${p.sex}_${p.age}_${build}`, skin: `skin_${skinGroup}_${band}_${p.sex}`, tone: SKIN[toneI]?.hex || '#4e2c1e', items: [...new Set(items)], hairCol, eyeCol: race === 'eu' && toneI >= 8 ? '#5a6a5e' : race === 'ea' ? '#2a1a10' : '#3b2416',
     c1: COLORS[p.c1 || C.d[0]] || '#888888', c2: C.oneColour ? (COLORS[p.c1 || C.d[0]] || '#888888') : (COLORS[p.c2 || C.d[1]] || '#888888') };
 }
 export const recipeKey = (r) => JSON.stringify(r);
@@ -203,7 +219,7 @@ export async function assemble(p) {
     const nrm = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const bv = B.rvBase[i]; A.fromArray(bn, bv * 3).normalize(); nrm[i * 3] = A.x; nrm[i * 3 + 1] = A.y; nrm[i * 3 + 2] = A.z; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(B.rvUV, 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); g.setIndex(idx);
-    const m = new THREE.MeshStandardMaterial({ map: tex(`tex/${r.skin}.webp`), roughness: .52 });
+    const m = new THREE.MeshStandardMaterial({ map: tex(`tex/${r.skin}.webp`), roughness: .62 });
     const mean = SKINMETA[r.skin] || [.4, .23, .16], want = new THREE.Color(r.tone);   // tint the texture toward the chosen tone (want is linear already)
     m.color.setRGB(Math.min(2.4, want.r / lin(mean[0])), Math.min(2.4, want.g / lin(mean[1])), Math.min(2.4, want.b / lin(mean[2])));
     skinPatch(m); parts.push(['skin', g, m]);
@@ -216,7 +232,7 @@ export async function assemble(p) {
     let m;
     if (M.tex) {   // MakeHuman texture: detail kept as luminance, tinted by zone colour
       g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2));
-      if (it.kind === 'eyes') m = new THREE.MeshStandardMaterial({ map: tex(M.tex), color: new THREE.Color(.55, .52, .5), roughness: .2 });
+      if (it.kind === 'eyes') { eyeColours(g, r); m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .12 }); }
       else if (['hair', 'brows', 'lashes'].includes(it.kind)) m = new THREE.MeshStandardMaterial({ map: tex(M.tex), color: new THREE.Color(r.hairCol).multiplyScalar(2), alphaTest: .4, side: THREE.DoubleSide, roughness: .75 });
       else {
         const col = new Float32Array(n * 3), z1 = new THREE.Color(r.c1).multiplyScalar(1.9), z0 = new THREE.Color(r.c2).multiplyScalar(1.9), sh = new THREE.Color('#2a2622').multiplyScalar(1.9);
