@@ -3,6 +3,7 @@ import * as THREE from './three.bundle.js';
 import { CATALOG as CAT } from './catalog.js';
 import { describe, POSES, poseWord } from './characters.js';
 import { shotWords } from './shotcomp.js';
+import { describeMotion } from './anim.js';
 import { OPTICS } from './engine.js';
 import { KIT, isLight, lightState, GELS } from './sets.js';
 import { PRESETS } from './sets.js';
@@ -115,7 +116,7 @@ export function buildPrompt(engine, opts = {}) {
   const control = opts.control ? `Use the attached control images: match the composition and scale of the depth map, match every body position to the pose skeletons, and use the ID mask legend (${opts.legend || 'see legend'}) to keep each person where they are. ` : '';
   if (style === 'json') return JSON.stringify(shotJSON(engine, A, W), null, 2);
   if (style === 'mj') return [`cinematic film still, ${note ? note + ', ' : ''}${A.shotSize}, ${A.angle} camera${sw ? ', ' + sw : ''}`, ...A.people.map(q => `${describe(q.p)}, ${q.pose}, ${q.xPos}, ${q.facing}${q.eyeline ? ', ' + q.eyeline : ''}`), `set: ${set}`, ...A.lights, W.light, W.lens, W.atmo, W.glass, W.diff, W.col, W.med].filter(Boolean).join(', ') + ` --ar ${arString(doc.look.A)} --style raw`;
-  if (style === 'video') return [`Cinematic live-action shot. ${note ? cap(note) + '. ' : ''}${camLine}. ${focusLine}`, ...lines.map(l => `- ${l}.`), `Set — ${set}.`, A.props.length ? `In frame — ${A.props.join(', ')}.` : '', `Camera — ${W.lens}; ${doc.cam.shot?.move ? doc.cam.shot.move : 'held shot with subtle natural movement unless the action says otherwise'}.`, `Lighting — ${W.light}.`, A.lights.length && `Lights — ${A.lights.join('; ')}.`, W.atmo && `Atmosphere — ${W.atmo}.`, W.glass && `Glass — ${W.glass}.`, W.diff && `Filtration — ${W.diff}.`, `Look — ${W.col}.`, `Format — ${W.med}; ${W.ar} aspect ratio.`, control && `Reference — ${control}`, 'Photorealistic, natural skin texture, no text or captions.'].filter(Boolean).join('\n');
+  if (style === 'video') return [`Cinematic live-action shot. ${note ? cap(note) + '. ' : ''}${camLine}. ${focusLine}`, ...lines.map(l => `- ${l}.`), `Set — ${set}.`, A.props.length ? `In frame — ${A.props.join(', ')}.` : '', `Camera — ${W.lens}; ${describeMotion(engine) || doc.cam.shot?.move || 'held shot with subtle natural movement unless the action says otherwise'}.`, `Lighting — ${W.light}.`, A.lights.length && `Lights — ${A.lights.join('; ')}.`, W.atmo && `Atmosphere — ${W.atmo}.`, W.glass && `Glass — ${W.glass}.`, W.diff && `Filtration — ${W.diff}.`, `Look — ${W.col}.`, `Format — ${W.med}; ${W.ar} aspect ratio.`, control && `Reference — ${control}`, 'Photorealistic, natural skin texture, no text or captions.'].filter(Boolean).join('\n');
   return [`${control}Cinematic film still. ${note ? cap(note) + '. ' : ''}${camLine}. ${focusLine}`, lines.map(l => cap(l) + '.').join(' '), comp && `Blocking: ${comp}.`, `Set: ${set}${A.props.length ? '; in frame: ' + A.props.join(', ') : ''}.`, A.lights.length && `Lights: ${A.lights.join('; ')}.`, `${cap(W.light)}.`, `${cap(W.lens)}.`, W.atmo && `${cap(W.atmo)}.`, W.glass && `${cap(W.glass)}.`, W.diff && `${cap(W.diff)}.`, `${cap(W.col)}.`, `${cap(W.med)}.`, `${W.ar} aspect ratio.`, 'Photorealistic, natural skin texture, true-to-life skin tones.'].filter(Boolean).join(' ');
 }
 

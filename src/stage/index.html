@@ -128,6 +128,11 @@ button.ico{min-width:36px;padding-left:8px;padding-right:8px;font-size:17px;line
  .vp{position:sticky;top:0;z-index:20;height:min(60vw,44vh);min-height:220px;border-bottom:1px solid var(--line)}
  #right{scroll-margin-top:calc(min(60vw,44vh) + 4px)}
 }
+.tl{position:absolute;left:10px;right:10px;top:30px;display:flex;align-items:center;gap:6px;background:rgba(18,18,19,.9);border:1px solid var(--line);border-radius:10px;padding:6px 8px;z-index:6}.tl[hidden]{display:none}
+.tl .tlbar{position:relative;flex:1;min-width:120px;display:flex;align-items:center}.tl .tlbar input{width:100%}#tlKeys{position:absolute;left:0;right:0;top:-2px;height:8px;pointer-events:none}
+#tlKeys i{position:absolute;top:0;width:9px;height:9px;margin-left:-4.5px;background:var(--signal);transform:rotate(45deg);border-radius:1px}#tlKeys i.on{background:#fff}
+.tl button,.tl select{min-height:30px;padding:4px 9px;font-size:12px;flex:none;width:auto}#tlTime{white-space:nowrap;flex:none;font-size:11px}
+@media(max-width:1000px){.tl{flex-wrap:wrap;top:26px}.tl .tlbar{order:-1;flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -166,6 +171,13 @@ button.ico{min-width:36px;padding-left:8px;padding-right:8px;font-size:17px;line
    <canvas id="cv" aria-label="Live 3D viewport"></canvas>
    <div class="thirds" id="thirds"><i></i><i></i><i></i><i></i></div>
    <div class="hud"><span id="hudL"></span><span id="hudR"></span></div>
+   <div class="tl" id="tl" hidden role="group" aria-label="Moving shot timeline">
+    <button id="tlPlay" class="ico" aria-label="Play">▶</button>
+    <div class="tlbar"><input type="range" id="tlT" min="0" max="5" step="0.01" value="0" aria-label="Time"><div id="tlKeys"></div></div>
+    <span id="tlTime" class="code">0.0 / 5 s</span>
+    <select id="tlDur" aria-label="Length"><option value="3">3 s</option><option value="5" selected>5 s</option><option value="8">8 s</option><option value="12">12 s</option><option value="20">20 s</option></select>
+    <button id="tlKey" class="pri">+ Key</button><button id="tlDel">− Key</button><button id="tlRec">Record</button><button id="tlClose" class="ico" aria-label="Close timeline">×</button>
+   </div>
    <div class="tools" id="tools"></div>
   </section>
   <aside class="r" id="right">
