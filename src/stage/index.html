@@ -91,12 +91,49 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
  aside{border:0;border-top:1px solid var(--line);max-height:none}
 }
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
+.histw{position:relative;display:inline-flex;gap:6px}
+.pop{position:absolute;top:calc(100% + 6px);left:0;z-index:60;min-width:260px;max-height:60vh;overflow:auto;background:var(--panel,#17171a);border:1px solid var(--line,#2a2a2e);border-radius:10px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.pop button{display:block;width:100%;text-align:left;margin:1px 0;border-radius:6px}
+.pop .hfut{opacity:.55}
+.pop .hhead{font-size:12px;color:var(--dim);padding:4px 6px 6px}.pop .hhead span{display:block;font-size:11px;opacity:.8}
+.pop .hnow{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#d903ee;padding:4px 6px;border-top:1px solid var(--line,#2a2a2e);border-bottom:1px solid var(--line,#2a2a2e);margin:3px 0}
+.pop .hnone{font-size:12px;color:var(--dim);padding:6px}
+#keys{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
+#keys[hidden]{display:none}
+#keys .card{background:var(--panel,#17171a);border:1px solid var(--line,#2a2a2e);border-radius:14px;padding:18px 20px;max-width:720px;width:calc(100vw - 32px);max-height:85vh;overflow:auto}
+#keys h2{margin:0 0 10px;font-size:16px}#keys h3{margin:14px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+#keys dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:0;font-size:13px}
+#keys dt{font-family:"Google Sans Code",monospace;white-space:nowrap}#keys kbd{border:1px solid var(--line,#3a3a3e);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font:inherit;font-size:12px}
+.jchips{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.jchips button{padding:4px 8px;font-size:12px;min-height:30px}
+.hint{font-size:12px;color:var(--dim);margin:4px 0 8px;line-height:1.4}
+.ihelp{all:unset;cursor:pointer;color:var(--dim);font-size:11px;padding:0 2px;line-height:1;opacity:.75}.ihelp:hover,.ihelp:focus-visible{color:#d903ee;opacity:1}
+#helpTip{position:fixed;z-index:90;background:#17171a;border:1px solid #3a3a40;border-radius:10px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.55);font-size:13px;line-height:1.4;display:flex;flex-direction:column;gap:4px}#helpTip[hidden]{display:none}
+#helpTip b{font-size:13px}#helpTip span{color:#cfcfd4}#helpTip button{align-self:flex-start;margin-top:4px;background:none;border:0;padding:2px 0;color:#e08cf0;font:inherit;cursor:pointer;min-height:0}
+.help{font-size:13px;line-height:1.5;padding:0 12px 24px}.help section{margin:0 -8px}.help .hbar{display:flex;gap:6px;position:sticky;top:0;background:var(--panel,#121214);padding:4px 0 8px;z-index:2}.help .hbar input{flex:1}
+.help .htoc{margin:0 0 10px}.help .htoc summary{cursor:pointer;color:var(--dim)}.help .htoc a{display:block;padding:3px 0 3px 10px;cursor:pointer;color:inherit;text-decoration:none}.help .htoc a:hover{color:#e08cf0}.help .htoc .hpart{margin:8px 0 2px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.help h2.hpart{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#d903ee;margin:22px 0 6px;border-top:1px solid var(--line,#2a2a2e);padding-top:12px}
+.help section{padding:6px 8px;margin:0 -8px;border-radius:8px;scroll-margin-top:52px}.help section h3{margin:4px 0;font-size:14px}.help .hshort{color:#cfcfd4;font-style:italic;margin:2px 0 6px}
+.help dl{display:grid;grid-template-columns:minmax(90px,max-content) 1fr;gap:4px 10px;margin:6px 0}.help dt{font-weight:600}.help dd{margin:0}.help ul,.help ol{padding-left:18px;margin:6px 0}.help kbd{border:1px solid #3a3a3e;border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:12px}
+.help a[data-go]{color:#e08cf0;cursor:pointer}.help section.flash{animation:hflash 1.6s ease-out}@keyframes hflash{0%{background:rgba(217,3,238,.28)}100%{background:transparent}}
+button.ico{min-width:36px;padding-left:8px;padding-right:8px;font-size:17px;line-height:1}
+.pop-r{left:auto;right:0}.pop button small,.pop .mi small{display:block;font-size:11px;color:var(--dim);margin-top:1px}.pop .mi{display:block;padding:7px 10px;border-radius:6px;color:var(--text);text-decoration:none}.pop .mi:hover{background:var(--btn)}
+@media (max-width:1460px){#lookCode{display:none}}
+.sec.fold>h2{cursor:pointer;user-select:none;justify-content:flex-start}.sec.fold>h2>span,.sec.fold>h2>.btns,.sec.fold>h2>button{margin-left:auto}.sec.fold>h2::before{content:'▾';font-size:10px;margin-right:4px;transition:transform .15s;display:inline-block}.sec.fold.closed>h2::before{transform:rotate(-90deg)}.sec.fold.closed>:not(h2){display:none!important}.sec.fold.closed>h2{margin-bottom:0}
+.tools kbd{font:10px var(--mono);opacity:.6;margin-left:4px}
+#tour{position:fixed;inset:0;z-index:95;pointer-events:none}#tour[hidden]{display:none}#tour .ring{position:fixed;border:2px solid var(--accent);border-radius:10px;box-shadow:0 0 0 9999px rgba(0,0,0,.55);transition:all .25s}
+#tour .card{position:fixed;pointer-events:auto;width:min(340px,calc(100vw - 24px));background:#17171a;border:1px solid #3a3a40;border-radius:12px;padding:14px 16px;box-shadow:0 12px 40px rgba(0,0,0,.6);font-size:14px;line-height:1.45}
+#tour .card b{display:block;font-size:15px;margin-bottom:4px}#tour .card .tb{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px}#tour .card .tb span{font-size:12px;color:var(--dim)}
+@media(max-width:1000px){
+ header{gap:6px;padding:6px 8px}header .btns button,header button,header select{min-height:36px;padding:6px 9px;font-size:13px}.brand b{font-size:17px}#backLab{display:none!important}
+ .vp{position:sticky;top:0;z-index:20;height:min(60vw,44vh);min-height:220px;border-bottom:1px solid var(--line)}
+ #right{scroll-margin-top:calc(min(60vw,44vh) + 4px)}
+}
 </style>
 </head>
 <body>
 <div class="app">
  <header>
-  <a id="backLab" href="../lab.html" hidden style="color:var(--dim);text-decoration:none;font-size:13px;white-space:nowrap" title="The classic look lab with the calibrated reference plates">Classic lab</a>
+  <a id="backLab" href="../lab.html" hidden data-moved="project-menu" style="color:var(--dim);text-decoration:none;font-size:13px;white-space:nowrap" title="The classic look lab with the calibrated reference plates">Classic lab</a>
   <h1 class="brand" title="Lukuluku Stage, by DesignPraise"><svg class="mark" viewBox="-120 -60 240 120" aria-hidden="true"><path d="M -28.4 -35.2 A46 46 0 1 0 -12 0 A12 12 0 0 1 12 0 A46 46 0 1 1 28.4 35.2" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><polygon points="72,-24 80,-16 72,-8 64,-16" fill="#ffa800"/></svg><b>lukuluku</b><span>Stage</span><small>by <i>DesignPraise</i></small></h1>
   <select id="preset" aria-label="Set preset" style="width:auto;max-width:230px"></select>
   <div class="btns" role="group" aria-label="View">
@@ -105,12 +142,18 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
   </div>
   <div class="btns" role="group" aria-label="People"><button id="pReal" class="on" title="Realistic people built from each person's settings (age, heritage, skin, hair, outfit). Blocking shows simple figures that load instantly.">Realistic</button><button id="pBlock" title="Simple blocking figures">Blocking</button></div>
   <span id="realLoad" class="code" style="display:none" aria-live="polite"></span>
-  <button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+  <span class="histw"><button id="undo" class="ico" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button id="redo" class="ico" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button><button id="histBtn" title="History: every step, by name (Ctrl+H)" aria-expanded="false">History</button><div id="histPop" class="pop" hidden role="dialog" aria-label="History"></div></span>
   <span class="sp"></span>
   <span class="code" id="lookCode"></span>
   <select id="quality" aria-label="Render quality" style="width:auto"><option value="1">Full res</option><option value="0.66">Balanced</option><option value="0.45">Draft</option></select>
-  <button id="saveProj" title="Download this project as .json">Save project</button>
-  <label class="btn"><button id="openProj" title="Open a saved project">Open…</button><input id="openFile" type="file" accept=".json,application/json" hidden></label>
+  <button id="keysBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+  <span class="histw"><button id="projBtn" aria-expanded="false" aria-haspopup="menu">Project ▾</button><div id="projPop" class="pop pop-r" hidden role="menu">
+   <button id="resetScene" role="menuitem">Reset scene<small>back to how the preset starts · undoable</small></button>
+   <button id="saveProj" role="menuitem">Save project<small>download everything as .json</small></button>
+   <button id="openProj" role="menuitem">Open project…<small>a .json saved before</small></button>
+   <button id="tourBtn" role="menuitem">Take the tour<small>60 seconds around the screen</small></button>
+   <a id="backLab2" href="../lab.html" role="menuitem" class="mi">Classic lab<small>the original look lab with reference plates</small></a>
+  </div><input id="openFile" type="file" accept=".json,application/json" hidden></span>
  </header>
  <div class="main">
   <aside id="left">
@@ -126,12 +169,13 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
    <div class="tools" id="tools"></div>
   </section>
   <aside class="r" id="right">
-   <div class="tabs" role="tablist"><button data-t="insp" class="on">Selected</button><button data-t="cam">Camera &amp; look</button><button data-t="shots">Shots</button><button data-t="grade">Grade</button><button data-t="prompt">Prompt</button></div>
+   <div class="tabs" role="tablist"><button data-t="insp" class="on">Selected</button><button data-t="cam">Camera &amp; look</button><button data-t="shots">Shots</button><button data-t="grade">Grade</button><button data-t="prompt">Prompt</button><button data-t="help">Help</button></div>
    <div class="pane on" id="p-insp"></div>
    <div class="pane" id="p-cam"></div>
    <div class="pane" id="p-shots"></div>
    <div class="pane" id="p-grade"></div>
    <div class="pane" id="p-prompt"></div>
+   <div class="pane" id="p-help"></div>
   </aside>
  </div>
 </div>
@@ -139,5 +183,20 @@ input[type=range]{width:100%;accent-color:#bdbdc2}
 <script>window.LUKULUKU_REPO = 1;</script>
 <script type="module" src="app.js"></script>
 <script src="../update.js" defer></script>
+<div id="keys" hidden role="dialog" aria-label="Keyboard shortcuts"><div class="card"><h2>Keyboard shortcuts</h2>
+<h3>Everywhere</h3><dl>
+<dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>Undo (the button's hover says what)</dd><dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> · <kbd>Ctrl</kbd> <kbd>Y</kbd></dt><dd>Redo</dd>
+<dt><kbd>Ctrl</kbd> <kbd>H</kbd></dt><dd>History list: jump back several steps</dd><dt><kbd>V</kbd></dt><dd>Switch shot view / stage view</dd>
+<dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>Frame the selected person (or the focus): ECU, CU, MCU, MS, MWS, WS, EWS</dd>
+<dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Select the previous / next person</dd><dt><kbd>Tab</kbd> in a list</dt><dd>Move through people, set pieces and lights</dd>
+<dt><kbd>Esc</kbd></dt><dd>Close the pose editor, then deselect</dd><dt><kbd>?</kbd></dt><dd>This sheet</dd></dl>
+<h3>Selected person or object</h3><dl>
+<dt><kbd>Ctrl</kbd> <kbd>D</kbd></dt><dd>Duplicate</dd><dt><kbd>Delete</kbd> · <kbd>Backspace</kbd></dt><dd>Delete</dd>
+<dt><kbd>P</kbd></dt><dd>Pose editor on / off (people)</dd><dt><kbd>Shift</kbd> <kbd>R</kbd></dt><dd>Reset the pose to its preset (people)</dd><dt><kbd>F</kbd></dt><dd>Stage view: centre the view on it</dd></dl>
+<h3>Stage view</h3><dl>
+<dt><kbd>M</kbd> · <kbd>G</kbd></dt><dd>Move</dd><dt><kbd>R</kbd></dt><dd>Rotate</dd><dt><kbd>S</kbd></dt><dd>Scale (people scale evenly)</dd>
+<dt>Drag empty space</dt><dd>Orbit · right-drag pans · wheel zooms</dd></dl>
+<p style="font-size:12px;color:var(--dim);margin:14px 0 0">On a Mac, <kbd>Cmd</kbd> works wherever <kbd>Ctrl</kbd> is shown. Shortcuts pause while you type in a field.</p>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><span style="font-size:12px;color:var(--dim)">Everything else is in the <b>Help</b> tab, and every control has a hint: hover it, or long-press on a phone.</span><button id="keysClose">Close</button></div></div></div>
 </body>
 </html>
