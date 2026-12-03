@@ -7,6 +7,7 @@ import { CATALOG as CAT } from './catalog.js';
 import { PRESETS, KIT, isLight } from './sets.js';
 import * as CH from './characters.js';
 import { HANDS } from './poseedit.js';
+import { NAMED } from './shotcomp.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
@@ -145,6 +146,8 @@ export const HELP = [
   { id: 'quickframe', title: 'Quick framing', short: 'Frame one or more people at a standard shot size, from a chosen angle and height. Keys 1–7.',
     body: `${dl([['Frame', 'Who the shot is about: one person or a group.'], ['Angle', 'Where the camera stands around them: front, three-quarter, profile, over the shoulder, behind.'], ['Height', 'Eye level, high angle or low angle.'],
       ['ECU … EWS', 'Shot sizes: extreme close-up (1), close-up (2), medium close-up (3), medium shot (4), medium wide (5), wide (6), extreme wide (7). The camera distance is worked out from the lens, so a CU on a 24 mm is closer than a CU on an 85 mm.']])}<p>If a wall or set piece blocks the face, quick framing tries nearby angles first.</p>` },
+  { id: 'shotdesign', title: 'Shot design and named shots', short: 'Pick a named shot (Kubrick stare, dirty single, Ozu tatami…) or build one from size, angle, position, framing and movement.',
+    body: `<p><b>Named shot</b> fills in all the fields from a recipe and frames the camera on the focus person. <b>Size</b>, <b>Height / angle</b> and <b>Position</b> place the camera (over-the-shoulder uses a second person if there is one; Dutch angles roll the frame). <b>Framing</b>, <b>Movement</b> and <b>Extra</b> are written into the prompt (movement only for video prompts). <b>Frame it</b> re-applies the placement after you move people; <b>Clear</b> drops the design.</p><p>Named shots:</p>${ul(NAMED.map((n) => `<b>${esc(n[0])}</b>: ${esc([n[1], n[2], n[3], n[4], n[5]].filter(Boolean).join(', '))}${n[6] ? ' — ' + esc(n[6]) : ''}`))}` },
   { id: 'lens', title: 'Lens', short: 'Focal length and character: wide, normal, portrait, telephoto, anamorphic, vintage, fisheye.', body: ul(axis('optics').map(([k, v]) => `<b>${esc(v.name)}</b>: ${esc(v.recipe || '')}${v.ref ? ` <i>(${esc(v.ref)})</i>` : ''}`)) },
   { id: 'stop', title: 'Stop', short: 'Aperture: smaller numbers blur the background more.', body: `<p>The lens aperture (T-stop / f-stop). Lower numbers mean shallower depth of field; higher numbers keep more in focus.</p>` },
   { id: 'focus', title: 'Focus on', short: 'Who or what is sharp.', body: `<p>Picks the person the lens focuses on. Depth of field is real: what is nearer or further blurs according to the lens and stop.</p>` },
@@ -164,6 +167,13 @@ export const HELP = [
   { id: 'exposure', title: 'Exposure', short: 'Brighten or darken the whole picture, in stops.', body: `<p>Like opening or closing the lens without changing depth of field. Use the Grade tab for finer control.</p>` },
   { id: 'lookcode', title: 'Look code', short: 'The short code of the current look: lighting, lens, atmosphere, colour, glass, diffusion, medium, aspect.', body: `<p>A compact label of the current look (e.g. L3·O2·H0·C1·K0·D0·M0·1.85) that matches the classic look lab and the reference plates. Useful for writing down or sharing a look.</p>` },
 
+  { part: 'Moving shots' },
+  { id: 'moving', title: 'Moving shots (keyframes)', short: 'Animate the camera, people and lights: set the scene, + Key, move the time, change things, + Key again, then play.',
+    body: `<p>Press <b>Moving shot</b> under the picture to open the timeline.</p><ol><li>Set up the start: camera, people, lights. Press <b>+ Key</b> (or <b>K</b>) at 0 s.</li><li>Drag the time slider to where the next moment happens.</li><li>Change things: move the camera (orbit, quick framing, a named shot), move or turn people, change a pose, switch a light. Press <b>+ Key</b>.</li><li>Repeat as needed, then <b>▶</b> (or <b>Space</b>) to play.</li></ol>
+    ${dl([['Camera', 'Follows a smooth path through every key, easing in at the start and out at the end.'], ['People', 'Glide and turn between keys; pose and arm/torso/head changes switch at the key.'], ['Lights', 'Switch on or off at the key; brightness fades between keys.'], ['Length', 'Stretches or squeezes every key to fit (3–20 s).'], ['− Key', 'Removes the key under the time slider.'], ['Record', 'Plays the shot and saves it as an animatic video (.webm).']])}
+    <p>Saved shots keep their animation. The video prompt describes the move in words (for example: <i>the camera slowly pushes in, then cranes up; Amara walks toward the camera; the lamp switches on</i>).</p>` },
+  { id: 'tlkey', title: 'Keys', short: 'A key stores the camera, people and lights at this moment. + Key (K) sets one; − Key removes the one under the slider.', body: `<p>Diamonds on the timeline are keys; the white one is under the slider. Setting a key where one already is replaces it.</p>` },
+  { id: 'tlrec', title: 'Record animatic', short: 'Play the moving shot and save it as a video file.', body: `<p>Records the shot view while the shot plays from the start, then downloads a .webm video you can drop into an edit. Needs at least two keys.</p>` },
   { part: 'Grade' },
   { id: 'compare', title: 'Compare looks', short: 'Pin looks, see this shot under each, or split the frame before / after the grade.',
     body: dl([['Pin', 'Keeps the current look and grade as a chip you can go back to.'], ['Compare', 'Shows this shot under every pinned look side by side. Click one to use it.'], ['Split', 'Drag the line in the viewport: left of it is before the grade, right is after.']]) },
@@ -197,7 +207,7 @@ export const HELP = [
   { id: 'history', title: 'History', short: 'Every step by name; tap one to go back to it (Ctrl+H).', body: `<p>Newest at the top. Tap a step to undo it and everything after it; steps above "Now" (greyed) can be redone. Making a new change after going back discards the greyed steps.</p>` },
   { id: 'keys', title: 'Keyboard shortcuts', short: 'Press ? to see every shortcut.',
     body: dl([[kbd('Ctrl', 'Z'), 'Undo'], [kbd('Ctrl', 'Shift', 'Z') + ' · ' + kbd('Ctrl', 'Y'), 'Redo'], [kbd('Ctrl', 'H'), 'History'], [kbd('V'), 'Shot view / stage view'], [kbd('1') + '–' + kbd('7'), 'Shot sizes ECU to EWS'], [kbd('[') + ' ' + kbd(']'), 'Previous / next person'],
-      [kbd('Ctrl', 'D'), 'Duplicate'], [kbd('Delete'), 'Delete'], [kbd('P'), 'Adjust joints'], [kbd('Shift', 'R'), 'Reset pose'], [kbd('M') + ' ' + kbd('G') + ' / ' + kbd('R') + ' / ' + kbd('S'), 'Move / Rotate / Scale (stage view)'], [kbd('F'), 'Centre stage view on the selection'], [kbd('Esc'), 'Close joints, then deselect'], [kbd('?'), 'Shortcut sheet']]) + `<p>On a Mac, Cmd works wherever Ctrl is shown. Single-key shortcuts pause while a text field has focus.</p>` },
+      [kbd('Ctrl', 'D'), 'Duplicate'], [kbd('Delete'), 'Delete'], [kbd('P'), 'Adjust joints'], [kbd('Shift', 'R'), 'Reset pose'], [kbd('M') + ' ' + kbd('G') + ' / ' + kbd('R') + ' / ' + kbd('S'), 'Move / Rotate / Scale (stage view)'], [kbd('F'), 'Centre stage view on the selection'], [kbd('Esc'), 'Close joints, then deselect'], [kbd('Space'), 'Play / pause a moving shot (timeline open)'], [kbd('K'), 'Set a key (timeline open)'], [kbd('?'), 'Shortcut sheet']]) + `<p>On a Mac, Cmd works wherever Ctrl is shown. Single-key shortcuts pause while a text field has focus.</p>` },
 
   { part: 'App' },
   { id: 'offline', title: 'Keep all realistic people offline', short: 'Download every realistic body, outfit and hairstyle now (about 29 MB) so nothing loads later.', body: `<p>Realistic people normally download in parts as they are needed. This fetches the whole library at once. The Android app already includes it.</p>` },
@@ -217,7 +227,7 @@ export const BIND = [
   ['[data-a="mode"]', 'transform'], ['[data-a="dup"]', 'dup'], ['[data-a="del"]', 'del'], ['[data-a="camHere"]', 'camhere'],
   ['[data-t="insp"]', 'select'], ['[data-t="cam"]', 'quickframe'], ['[data-t="shots"]', 'saveshot'], ['[data-t="grade"]', 'compare'], ['[data-t="prompt"]', 'prompt'], ['[data-t="help"]', 'about'],
   ['[data-env="sky"]', 'sky'], ['[data-env="ambient"]', 'ambient'], ['[data-env="desc"]', 'setnotes'],
-  ['#qfWho', 'quickframe'], ['#qfAz', 'quickframe'], ['#qfEl', 'quickframe'], ['[data-qf]', 'quickframe'], ['[data-cam="O"]', 'lens'], ['[data-camf="N"]', 'stop'], ['[data-camf="focus"]', 'focus'], ['[data-camf="wild"]', 'wild'],
+  ['#qfWho', 'quickframe'], ['#qfAz', 'quickframe'], ['#qfEl', 'quickframe'], ['[data-qf]', 'quickframe'], ['#sdNamed', 'shotdesign'], ['[data-sd]', 'shotdesign'], ['[data-sd-go]', 'shotdesign'], ['[data-sd-clear]', 'shotdesign'], ['[data-cam="O"]', 'lens'], ['[data-camf="N"]', 'stop'], ['[data-camf="focus"]', 'focus'], ['[data-camf="wild"]', 'wild'],
   ['[data-camf="roll"]', 'roll'], ['[data-camf="height"]', 'camheight'], ['[data-look-s="A"]', 'aspect'], ['[data-look="L"]', 'lighting'], ['[data-a="bakeRig"]', 'bakerig'], ['#rigLock', 'riglock'],
   ['[data-look="H"]', 'atmos'], ['[data-look-s="C"]', 'colour'], ['[data-look-s="K"]', 'glass'], ['[data-look-s="D"]', 'diffusion'], ['[data-look-s="M"]', 'medium'], ['[data-look-s="exp"]', 'exposure'],
   ['[data-s="save"]', 'saveshot'], ['#actNote', 'action'], ['[data-cov]', 'coverage'], ['[data-s="cov"]', 'coverage'], ['[data-s="pdf"]', 'storyboard'], ['[data-s="packAll"]', 'packs'], ['[data-s="copyAll"]', 'copyall'], ['#shotList *', 'shotlist'], ['[data-shot]', 'shotlist'],
@@ -232,7 +242,7 @@ export const BIND = [
   ['[data-f="label"]', 'objlabel'], ['[data-f^="size."]', 'objsize'], ['[data-f="pos.1"]', 'objraise'], ['[data-f="rotDeg"]', 'objturn'], ['[data-f="color"]', 'objcolour'], ['[data-f="lightColor"]', 'kelvin'],
   ['[data-lt]', 'lighton'], ['[data-lf="stops"]', 'stops'], ['[data-lf="kelvin"]', 'kelvin'], ['[data-lf="gel"]', 'gel'], ['[data-lf="soft"]', 'soft'], ['[data-lf="beam"]', 'beam'], ['[data-lf="flicker"]', 'flicker'], ['[data-lf="shadow"]', 'shadow'], ['[data-lf="fixture"]', 'fixture'], ['[data-lf="I"]', 'stops'], ['[data-f="I"]', 'stops'],
   ['[data-g="strength"] input', 'strength'], ['[data-g="sliders"] input', 'gradesliders'], ['[data-g="wheels"] input', 'wheels'], ['[data-g="wheels"] canvas', 'wheels'], ['[data-g="wextra"] input', 'wheels'], ['[data-g="curve"]', 'curves'], ['#helpPrint', 'about'],
-  ['#keysClose', 'keys'], ['#histPop button', 'history'], ['#helpSearch', 'about'], ['#lkUpdate *', 'updates'],
+  ['[data-a="anim"]', 'moving'], ['#tlPlay', 'moving'], ['#tlT', 'moving'], ['#tlDur', 'moving'], ['#tlKey', 'tlkey'], ['#tlDel', 'tlkey'], ['#tlRec', 'tlrec'], ['#tlClose', 'moving'], ['#keysClose', 'keys'], ['#histPop button', 'history'], ['#helpSearch', 'about'], ['#lkUpdate *', 'updates'],
 ];
 /* grade sliders without their own data attributes are matched by their row label */
 const ROWLABEL = { 'Colour look': 'strength', Grain: 'strength', Halation: 'strength', 'Diffusion glow': 'strength', Vignette: 'strength', Contrast: 'wheels', Pivot: 'wheels' };

@@ -9,6 +9,8 @@ import { prefetchAll, syncReal } from './real.js';
 import { PoseEditor, HANDS } from './poseedit.js';
 import { initLookPanel } from './lookpanel.js';
 import { initHelp } from './help.js';
+import { SHOT, NAMED, shotPlacement } from './shotcomp.js';
+import { captureKey, addKey, applyAt, recordAnimatic } from './anim.js';
 import { ensureGradeShape } from './grade.js';
 import { buildPrompt, analyse, coverage, shotJSON, frameCam, FRAMES } from './shots.js';
 import { zip, storyboardPDF, canvasBlob } from './exports.js';
@@ -20,7 +22,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 1800); };
 const D2R = Math.PI / 180;
 const engine = new Engine($('#cv')); window.__stage = engine;
-let doc = null, PID = 1; const thumbs = new Map();
+let doc = null, PID = 1; let tlT = 0, tlPlaying = false, tlIsOpen = false; const thumbs = new Map();
 
 /* ---------------- document ---------------- */
 function newDoc(key) {
@@ -31,7 +33,7 @@ function newDoc(key) {
     look: Object.assign({ L: 'L7', H: 'H0', C: 'C1', K: 'K0', D: 'D0', M: 'M0', A: '2.39', exp: 0 }, P.look), shots: [] };
 }
 function setDoc(d, keepHist) { if (pose.on) { pose.stop(); tc.enabled = engine.view === 'stage'; } doc = d; doc.look.G = ensureGradeShape(doc.look.G); engine.load(doc); if (lookPanel) lookPanel.sync(); if (typeof realBtns === "function") realBtns();
-  if (doc.cam.frameSpec) { const f = doc.cam.frameSpec; const r = frameCam(engine, f.frame, f.size, f.O, f.az || 0, f.el || 0); if (r) Object.assign(doc.cam, r); doc.cam.frameSpec = null; engine.applyLook(); } syncOrbit(); renderAll(); if (!keepHist) { HIST.u = []; HIST.r = []; HIST.last = JSON.stringify(doc); } histBtns(); attachGizmo(); }
+  if (doc.cam.frameSpec) { const f = doc.cam.frameSpec; const r = frameCam(engine, f.frame, f.size, f.O, f.az || 0, f.el || 0); if (r) Object.assign(doc.cam, r); doc.cam.frameSpec = null; engine.applyLook(); } syncOrbit(); renderAll(); if (!keepHist) { HIST.u = []; HIST.r = []; HIST.last = JSON.stringify(doc); } histBtns(); attachGizmo(); if (typeof tlRender === 'function') { if (!doc.anim) tlIsOpen = false; tlRender(); } }
 
 /* ---------------- history + autosave ---------------- */
 const HIST = { u: [], r: [], last: '' }; const LS = 'lukuluku.stage.v1';
@@ -120,12 +122,12 @@ $('#vShot').onclick = () => setView('shot'); $('#vStage').onclick = () => setVie
 
 function renderTools() {
   const t = $('#tools');
-  if (engine.view === 'shot') t.innerHTML = `<button data-a="thirds" class="${$('#thirds').classList.contains('on') ? 'on' : ''}">Thirds</button><button data-a="saveShot" class="pri">Save shot</button><button data-a="passes">Passes</button><button data-a="toStage">Block in stage view</button>`;
-  else t.innerHTML = ['translate', 'rotate', 'scale'].map(m => `<button data-a="mode" data-m="${m}" class="${tc.getMode() === m ? 'on' : ''}">${{ translate: 'Move', rotate: 'Rotate', scale: 'Scale' }[m]}<kbd>${{ translate: 'M', rotate: 'R', scale: 'S' }[m]}</kbd></button>`).join('') + `<button data-a="dup">Duplicate</button><button data-a="del">Delete</button><button data-a="camHere" title="Put the shot camera where this view is">Shot camera ← this view</button>`;
+  if (engine.view === 'shot') t.innerHTML = `<button data-a="thirds" class="${$('#thirds').classList.contains('on') ? 'on' : ''}">Thirds</button><button data-a="saveShot" class="pri">Save shot</button><button data-a="anim">Moving shot</button><button data-a="passes">Passes</button><button data-a="toStage">Block in stage view</button>`;
+  else t.innerHTML = ['translate', 'rotate', 'scale'].map(m => `<button data-a="mode" data-m="${m}" class="${tc.getMode() === m ? 'on' : ''}">${{ translate: 'Move', rotate: 'Rotate', scale: 'Scale' }[m]}<kbd>${{ translate: 'M', rotate: 'R', scale: 'S' }[m]}</kbd></button>`).join('') + `<button data-a="anim">Moving shot</button><button data-a="dup">Duplicate</button><button data-a="del">Delete</button><button data-a="camHere" title="Put the shot camera where this view is">Shot camera ← this view</button>`;
 }
 $('#tools').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
   if (a === 'thirds') { $('#thirds').classList.toggle('on'); renderTools(); placeThirds(); }
-  if (a === 'saveShot') saveShot(); if (a === 'passes') { showTab('prompt'); renderPasses(); } if (a === 'toStage') setView('stage');
+  if (a === 'anim') tlOpen(true); if (a === 'saveShot') saveShot(); if (a === 'passes') { showTab('prompt'); renderPasses(); } if (a === 'toStage') setView('stage');
   if (a === 'mode') { tc.setMode(b.dataset.m); attachGizmo(); renderTools(); }
   if (a === 'dup') duplicate(); if (a === 'del') del();
   if (a === 'camHere') { doc.cam.pos = engine.editCam.position.toArray(); doc.cam.target = orbitEdit.target.toArray(); syncOrbit(); engine.applyLook(); commit(); setView('shot'); toast('Shot camera moved to the stage view'); } });
@@ -324,6 +326,12 @@ function renderCam() {
     ${row('Angle', `<select id="qfAz">${opt([['0', 'Front'], ['35', '¾ from their left'], ['-35', '¾ from their right'], ['80', 'Profile, their left'], ['-80', 'Profile, their right'], ['180', 'From behind']], qfAz)}</select>`)}
     ${row('Height', `<select id="qfEl">${opt([['0', 'Eye level'], ['18', 'High angle'], ['50', 'Very high'], ['-18', 'Low angle'], ['-35', 'Very low']], qfEl)}</select>`)}
     <div class="btns">${Object.keys(FRAMES).map(k => `<button data-qf="${k}" title="${k}">${k}</button>`).join('')}</div></div>
+  <div class="sec"><h2>Shot design</h2>
+    ${row('Named shot', `<input id="sdNamed" list="sdNamedList" placeholder="Search: Kubrick stare, dirty single, Ozu…" value="${esc((c.shot && c.shot.named) || '')}"><datalist id="sdNamedList">${NAMED.map(n => `<option value="${esc(n[0])}">`).join('')}</datalist>`)}
+    ${[['size', 'Size'], ['angle', 'Height / angle'], ['pos', 'Position'], ['frame', 'Framing'], ['move', 'Movement']].map(([k, l]) => row(l, `<select data-sd="${k}">${SHOT[k].map((v, i) => `<option value="${esc(v)}" ${(c.shot && c.shot[k]) === v ? 'selected' : ''}>${i ? esc(v) : '—'}</option>`).join('')}</select>`)).join('')}
+    ${row('Extra', `<input type="text" data-sd="extra" value="${esc((c.shot && c.shot.extra) || '')}" placeholder="e.g. rain running down the glass">`)}
+    <div class="btns"><button data-sd-go class="pri" title="Place the camera for this size, angle and position on the focus person">Frame it</button><button data-sd-clear>Clear</button></div>
+    <div class="hint">Size, angle and position move the camera. Framing, movement and the extra note go into the prompt.</div></div>
   <div class="sec"><h2>Lens <span class="code">${esc(CAT.optics[c.O].name)}</span></h2>${btns('O', CAT.optics, c.O, 'data-cam')}
     ${row('Stop', `<select data-camf="N">${stops.map(s => `<option value="${s}" ${Math.abs(s - N) < .01 ? 'selected' : ''}>${O.f < 30 && s < 2 ? '' : ''}T${s}</option>`).join('')}</select>`)}
     ${row('Focus on', `<select data-camf="focus"><option value="">Nearest to centre</option>${doc.people.map(p => `<option ${c.focus === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`)}
@@ -378,7 +386,7 @@ async function thumbNow(shot) { const keep = { cam: clone(doc.cam), look: clone(
   const ar = parseFloat(doc.look.A); const W = 320, H = Math.round(W / ar); const c = engine.beauty(W, H); const url = c.toDataURL('image/jpeg', .8);
   doc.cam = keep.cam; doc.look = keep.look; await engine.applyLook(); thumbs.set(shot.id, url); return url; }
 function specLine(s) { const O = CAT.optics[s.cam.O]; return `${O.short} · ${s.look.L} ${CAT.lighting[s.look.L].short} · ${CAT.color[s.look.C].short}`; }
-async function saveShot(name) { const A = analyse(engine); const s = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name || cap(A.shotSize) + (A.main ? ` — ${A.main.p.name}` : ''), cam: clone(doc.cam), look: clone(doc.look), note: doc.cam.note || '' };
+async function saveShot(name) { const A = analyse(engine); const s = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name || cap(A.shotSize) + (A.main ? ` — ${A.main.p.name}` : ''), cam: clone(doc.cam), look: clone(doc.look), note: doc.cam.note || '', anim: doc.anim ? clone(doc.anim) : undefined };
   doc.shots.push(s); await thumb(s); commit(); renderShots(); showTab('shots'); toast('Shot saved'); }
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 function renderShots() {
@@ -402,14 +410,14 @@ $('#p-shots').addEventListener('click', async e => { const b = e.target.closest(
     for (const c of list) doc.shots.push({ id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: c.name, cam: Object.assign(clone(doc.cam), c.cam, { note: doc.cam.note || '' }), look: Object.assign(clone(doc.look), { O: c.cam.O }, lock), note: doc.cam.note || '' });
     commit(); renderShots(); toast(`${list.length} setups added, lighting locked to the set`); }
   if (D.go) goShot(D.go);
-  if (D.upd) { const s = doc.shots.find(x => x.id === D.upd); s.cam = clone(doc.cam); s.look = clone(doc.look); thumbs.delete(s.id); commit(); renderShots(); }
+  if (D.upd) { const s = doc.shots.find(x => x.id === D.upd); s.cam = clone(doc.cam); s.look = clone(doc.look); s.anim = doc.anim ? clone(doc.anim) : undefined; thumbs.delete(s.id); commit(); renderShots(); }
   if (D.up || D.dn) { const id = D.up || D.dn, i = doc.shots.findIndex(x => x.id === id), j = i + (D.up ? -1 : 1); if (j >= 0 && j < doc.shots.length) { [doc.shots[i], doc.shots[j]] = [doc.shots[j], doc.shots[i]]; commit(); renderShots(); } }
   if (D.rm) { doc.shots = doc.shots.filter(x => x.id !== D.rm); thumbs.delete(D.rm); commit(); renderShots(); }
   if (D.s === 'pdf') exportPDF(); if (D.s === 'packAll') exportAll(); if (D.s === 'copyAll') copyAll(); });
 $('#p-shots').addEventListener('input', e => { const t = e.target; if (t.id === 'actNote') { doc.cam.note = t.value; save(); } if (t.dataset.note) { const s = doc.shots.find(x => x.id === t.dataset.note); if (s) { s.note = t.value; s.cam.note = t.value; save(); } } });
 $('#p-shots').addEventListener('change', () => commit());
 function goShot(id) { return serial(() => goShotNow(id)); }
-async function goShotNow(id) { const s = doc.shots.find(x => x.id === id); if (!s) return; shotOn = id; doc.cam = clone(s.cam); doc.cam.note = s.note || ''; doc.look = clone(s.look); keepFraming.prev = doc.cam.O; syncOrbit(); await engine.applyLook(); setView('shot'); renderCam(); renderShots(); hudSoon(); }
+async function goShotNow(id) { const s = doc.shots.find(x => x.id === id); if (!s) return; shotOn = id; doc.cam = clone(s.cam); doc.cam.note = s.note || ''; doc.look = clone(s.look); if (s.anim) doc.anim = clone(s.anim); else delete doc.anim; tlT = 0; if (doc.anim) { applyAt(engine, 0, tlHooks); tlOpen(true); } else tlRender(); keepFraming.prev = doc.cam.O; syncOrbit(); await engine.applyLook(); setView('shot'); renderCam(); renderShots(); hudSoon(); }
 
 /* ---------------- prompt + passes ---------------- */
 let pStyle = 'image', pControl = false, lastPasses = null, sample = null, downloads = null;
@@ -505,6 +513,7 @@ addEventListener('keydown', e => { const ae = document.activeElement, tag = ae?.
   if (mod || e.altKey) return;
   if (e.key === '?') { e.preventDefault(); $('#keys').hidden = false; $('#keysClose').focus(); return; }
   if (k === 'v') setView(engine.view === 'shot' ? 'stage' : 'shot');
+  if (tlIsOpen && k === ' ') { e.preventDefault(); tlPlay(); return; } if (tlIsOpen && k === 'k') { $('#tlKey').click(); return; }
   if (/^[1-7]$/.test(k)) { quickFrame(Object.keys(FRAMES)[+k - 1]); return; }
   if (k === '[' || k === ']') { const ps = doc.people; if (!ps.length) return; const i = ps.findIndex(p => p.id === engine.selected); const n = i < 0 ? 0 : (i + (k === ']' ? 1 : -1) + ps.length) % ps.length; select(ps[n].id); return; }
   const d = engine.find(engine.selected);
@@ -594,6 +603,40 @@ function tour(i = 0) { let el = document.getElementById('tour'); if (!el) { el =
 $('#tourBtn').onclick = () => setTimeout(() => tour(0), 50);
 addEventListener('keydown', (e) => { const t = document.getElementById('tour'); if (t && !t.hidden && e.key === 'Escape') tour(TOUR.length); }, true);
 try { if (!localStorage.getItem('lukuluku-tour') && !FIXEDQ) setTimeout(() => tour(0), 2500); } catch (_) { }
+
+
+/* ---------------- moving shots: timeline ---------------- */
+const tlHooks = { cam: () => { syncOrbit(); hudSoon(); }, relight: () => { engine.applyLook(); renderLists(); } };
+function tlOpen(on) { tlIsOpen = on; $('#tl').hidden = !on; if (on && !doc.anim) { doc.anim = { dur: 5, keys: [] }; } tlRender(); }
+function tlRender() { const A = doc.anim; $('#tl').hidden = !tlIsOpen; if (!tlIsOpen || !A) return;
+  const r = $('#tlT'); r.max = A.dur; r.value = tlT; $('#tlDur').value = String(A.dur); $('#tlTime').textContent = `${tlT.toFixed(1)} / ${A.dur} s`;
+  $('#tlKeys').innerHTML = A.keys.map(k => `<i style="left:${(k.t / A.dur) * 100}%" class="${Math.abs(k.t - tlT) < A.dur * .02 ? 'on' : ''}" title="Key at ${k.t.toFixed(1)} s"></i>`).join('');
+  $('#tlPlay').textContent = tlPlaying ? '❚❚' : '▶'; $('#tlPlay').setAttribute('aria-label', tlPlaying ? 'Pause' : 'Play');
+  $('#tlDel').disabled = !A.keys.some(k => Math.abs(k.t - tlT) < A.dur * .02); $('#tlRec').disabled = A.keys.length < 2; }
+function tlSeek(t) { tlT = Math.max(0, Math.min(doc.anim.dur, t)); applyAt(engine, tlT, tlHooks); tlRender(); }
+function tlPlay(from) { if (!doc.anim || doc.anim.keys.length < 2) { toast('Add at least two keys: set the scene, + Key, move the time, change things, + Key'); return Promise.resolve(); }
+  if (tlPlaying) { tlPlaying = false; tlRender(); return Promise.resolve(); }
+  tlPlaying = true; if (from != null) tlT = from; else if (tlT >= doc.anim.dur - .01) tlT = 0; const t0 = performance.now() - tlT * 1000;
+  return new Promise(res => { const step = (now) => { if (!tlPlaying) return res(); tlSeek((now - t0) / 1000); if (tlT >= doc.anim.dur) { tlPlaying = false; tlRender(); return res(); } requestAnimationFrame(step); }; requestAnimationFrame(step); }); }
+$('#tlPlay').onclick = () => tlPlay();
+$('#tlT').oninput = (e) => { tlPlaying = false; tlSeek(+e.target.value); };
+$('#tlDur').onchange = (e) => { const d = +e.target.value, A = doc.anim, k = d / A.dur; A.keys.forEach(x => x.t = +(x.t * k).toFixed(2)); A.dur = d; tlT *= k; commit('Shot length ' + d + ' s'); tlRender(); };
+$('#tlKey').onclick = () => { addKey(doc, captureKey(engine, tlT)); commit(`Key at ${tlT.toFixed(1)} s`); tlRender(); toast(doc.anim.keys.length < 2 ? 'Key set. Move the time, change the camera or people, then + Key again' : `Key at ${tlT.toFixed(1)} s`); };
+$('#tlDel').onclick = () => { const A = doc.anim; const i = A.keys.findIndex(k => Math.abs(k.t - tlT) < A.dur * .02); if (i >= 0) { A.keys.splice(i, 1); commit('Key removed'); tlRender(); } };
+$('#tlClose').onclick = () => { tlPlaying = false; tlOpen(false); };
+$('#tlRec').onclick = async () => { if (!doc.anim || doc.anim.keys.length < 2) return; setView('shot'); toast('Recording the animatic…');
+  try { const blob = await recordAnimatic(cv, () => tlPlay(0), doc.anim.dur); dl(`${fileBase()}_animatic.webm`, blob); } catch (e) { toast('Could not record: ' + e.message); } };
+/* ---------------- shot design (named shots) ---------------- */
+function shotFrame() { const sh = doc.cam.shot || {}; const P = shotPlacement(sh); const fp = engine.focusPerson() || doc.people[0]; if (!fp) { toast('Add a person first'); return; }
+  if (P.ots && doc.people.length > 1) { const other = doc.people.find(p => p.id !== fp.id); const cov = coverage(engine, [fp.name, other.name]); const o = cov.find(x => x.name.startsWith(`Over ${other.name}'s`)) || cov[2];
+    if (o) { Object.assign(doc.cam, o.cam, { focus: fp.name }); } }
+  else { const r = frameCam(engine, [fp.name], P.size || 'MS', doc.cam.O, P.az, P.el); if (r) Object.assign(doc.cam, r, { focus: fp.name }); }
+  if (P.height != null) doc.cam.pos[1] = P.height; else if (doc.cam.pos[1] < .12) doc.cam.pos[1] = .12;   // never below the floor
+  doc.cam.roll = P.roll; syncOrbit(); engine.applyLook(); renderCam(); commit('Shot: ' + (sh.named || sh.size || 'framed')); hudSoon(); }
+$('#p-cam').addEventListener('change', (e) => { const t = e.target;
+  if (t.id === 'sdNamed') { const n = NAMED.find(x => x[0].toLowerCase() === t.value.trim().toLowerCase()); doc.cam.shot = n ? { named: n[0], size: n[1], angle: n[2], pos: n[3], frame: n[4], move: n[5], extra: n[6] } : { ...(doc.cam.shot || {}), named: '' }; if (n) shotFrame(); else { renderCam(); commit(); } return; }
+  if (t.dataset.sd) { doc.cam.shot = { ...(doc.cam.shot || {}), [t.dataset.sd]: t.value, named: '' }; commit('Shot design'); if (['size', 'angle', 'pos'].includes(t.dataset.sd)) shotFrame(); else renderCam(); } });
+$('#p-cam').addEventListener('click', (e) => { if (e.target.closest('[data-sd-go]')) shotFrame(); if (e.target.closest('[data-sd-clear]')) { delete doc.cam.shot; renderCam(); commit('Shot design cleared'); } });
 const help = initHelp({ pane: $('#p-help'), showTab });
-if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help }; window.__tc = tc; }
+if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
 }
