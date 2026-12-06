@@ -14,6 +14,7 @@ import { captureKey, addKey, applyAt, recordAnimatic } from './anim.js';
 import { ensureGradeShape } from './grade.js';
 import { buildPrompt, analyse, coverage, shotJSON, frameCam, FRAMES } from './shots.js';
 import { zip, storyboardPDF, canvasBlob } from './exports.js';
+import { readTorific, presetFor, skyFor, lensFor, sizeFor, elevationFor, rollFor, torificBar, postToTorific } from './torific.js';
 
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -558,7 +559,37 @@ function renderAll() { $('#preset').value = doc.preset; renderLists(); renderIns
 let start = null; try { const s = localStorage.getItem(LS); if (s) { const d = JSON.parse(s); if (d && d.v === 1 && d.people) start = d; } } catch (_) { }
 if (start) PID = 1 + Math.max(0, ...start.people.map(p => +String(p.id).slice(1) || 0));
 const hashPreset = location.hash.slice(1); if (PRESETS[hashPreset]) start = newDoc(hashPreset);
+// Opened from Torific with a shot to frame: a fresh scene set up from the shot. The scene saved on this device is kept aside, and "Back to my scene" restores it.
+const TOR = readTorific();
+const TOR_KEEP = LS + '.before-torific';
+if (TOR) {
+  try { const mine = localStorage.getItem(LS); if (mine && !localStorage.getItem(TOR_KEEP)) localStorage.setItem(TOR_KEEP, mine); } catch (_) { }
+  const d = newDoc(presetFor(TOR, PRESETS)); const sky = skyFor(TOR); if (sky) d.env.sky = sky;
+  const O = lensFor(TOR, OPTICS); if (O) d.cam.O = O;
+  // Give the set's people the scene's cast names: a name already on set keeps its person; the others take the remaining people in order.
+  const renamed = {}; const cast = [...new Set((TOR.cast || []).map(n => String(n).slice(0, 40)).filter(Boolean))].slice(0, d.people.length);
+  const taken = new Set(cast.filter(n => d.people.some(p => p.name === n)));
+  const free = d.people.filter(p => !taken.has(p.name));
+  cast.filter(n => !taken.has(n)).forEach((n, i) => { const p = free[i]; if (p) { renamed[p.name] = n; p.name = n; } });
+  if (d.cam.frameSpec?.frame) d.cam.frameSpec.frame = d.cam.frameSpec.frame.map(n => renamed[n] || n); // the preset's opening shot names people
+  d.cam.note = [TOR.shot.number, TOR.shot.description].filter(Boolean).join(': ');
+  d.setDesc = [TOR.scene?.slugline, TOR.scene?.synopsis].filter(Boolean).join('. ');
+  start = d;
+}
 setDoc(start || newDoc('parlour'));
+if (TOR) setTimeout(() => {
+  const want = new Set((TOR.cast || []).map(n => String(n).slice(0, 40))); let names = doc.people.filter(p => want.has(p.name)).map(p => p.name); if (!names.length) names = doc.people.slice(0, 1).map(p => p.name);
+  const r = frameCam(engine, names, sizeFor(TOR), doc.cam.O, 0, elevationFor(TOR));
+  if (r) { Object.assign(doc.cam, r, { focus: names[0] }); doc.cam.roll = rollFor(TOR); syncOrbit(); engine.applyLook(); renderCam(); commit('Framed Torific shot ' + TOR.shot.number); hudSoon(); }
+  torificBar(TOR, async () => {
+    const ar = parseFloat(doc.look.A); const W = 1280, H = Math.round(W / ar);
+    const url = engine.beauty(W, H).toDataURL('image/jpeg', .86);
+    const caption = `Lukuluku Stage · ${analyse(engine).shotSize}, ${analyse(engine).angle} · ${CAT.lens?.[doc.look.K]?.name || ''}`.replace(/ · $/, '');
+    if (postToTorific(TOR, url, caption)) { toast('Sent to Torific. It is on the shot as a storyboard frame.'); return; }
+    dl(`torific_shot_${TOR.shot.number}.jpg`, await (await fetch(url)).blob()); toast('Saved. In Torific, open the shot and add it with Upload.');
+  }, () => { try { const k = localStorage.getItem(TOR_KEEP); if (!k) return; setDoc(JSON.parse(k)); localStorage.removeItem(TOR_KEEP); history.replaceState(null, '', location.pathname); commit('Back to my scene'); toast('Your own scene is back'); document.getElementById('torificBar')?.remove(); } catch (_) { toast('Could not restore your scene'); } });
+  toast(`Framing Torific shot ${TOR.shot.number}. Adjust anything, then send the frame.`);
+}, 900);
 let last = performance.now(), acc = 0, frames = 0, slow = 0;
 function frame(now) { requestAnimationFrame(frame); pose.place(); engine.render(now / 1000); frames++; acc += now - last; last = now;
   if (acc > 800) { const ms = acc / frames; $('#hudR').textContent = `${ms.toFixed(0)} ms · ${engine.vp ? engine.vp.w + '×' + engine.vp.h : ''}`; if (!FIXEDQ && ms > 60 && engine.quality > .45 && ++slow > 3) { engine.quality = engine.quality > .7 ? .66 : .45; $('#quality').value = String(engine.quality); slow = 0; toast('Dropped render quality to keep it smooth'); } acc = frames = 0; placeThirds(); } }
