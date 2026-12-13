@@ -12,7 +12,7 @@ import { initHelp, HELP } from './help.js';
 import { initPalette, startScreen } from './palette.js';
 import { runChecks } from './checks.js';
 import { snapPoint, wallFromSeg, roomFromRect, wallAt, putOpening, scaleTrace, readTraceFile } from './plandraw.js';
-import { BODIES, ISOS, FPS, ANGLES, NDS, bodyOf, sensorOf, exposureOf, exposureEV, exposureAdvice, shutterLabel, cameraLine } from './exposure.js';
+import { BODIES, GROUPS, ISOS, FPS, ANGLES, NDS, bodyOf, sensorOf, exposureOf, exposureEV, exposureAdvice, shutterLabel, cameraLine } from './exposure.js';
 import { ensureCams, allCams, switchCam, addCam, removeCam, fovOf, LETTERS } from './cams.js';
 import { draw as drawPlan, fit as planFit, view as planMake, bounds as planBounds, hit as planHit, plotSheetPDF } from './plan.js';
 import { LOCATION_KIT } from './locations.js';
@@ -438,8 +438,8 @@ function camsHTML() { const cs = allCams(doc), many = cs.length > 1;
 function expHTML() { const c = doc.cam, B = bodyOf(c), O = OPTICS[c.O] || OPTICS.O1, e = exposureOf(c, O.N), ev = exposureEV(c, O.N);
   const sel = (f, list, val, lab = v => v) => `<select data-exp="${f}">${list.map(v => `<option value="${v}" ${+v === +val ? 'selected' : ''}>${lab(v)}</option>`).join('')}</select>`;
   return `<div class="sec" id="expSec"><h2>Camera body &amp; exposure <span class="code">${B ? esc(B.short) : 'off'}</span></h2>
-    ${row('Body', `<select data-exp="body"><option value="">None: Super 35 framing, no exposure</option>${Object.entries(BODIES).map(([k, b]) => `<option value="${k}" ${c.body === k ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>`)}
-    ${B ? `${row('ISO', sel('iso', [...new Set([...ISOS, ...B.iso])].sort((a, b) => a - b), e.iso, v => B.iso.includes(+v) ? `${v} (native)` : v))}
+    ${row('Body', `<select data-exp="body"><option value="">None: Super 35 framing, no exposure</option>${GROUPS.map(g => `<optgroup label="${esc(g)}">${Object.entries(BODIES).filter(([, b]) => b.group === g).map(([k, b]) => `<option value="${k}" ${c.body === k ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</optgroup>`).join('')}</select>`)}
+    ${B ? `${row('ISO', sel('iso', [...new Set([...ISOS, ...B.iso])].sort((a, b) => a - b), e.iso, v => B.iso.includes(+v) ? `${v} (${B.group === 'Cinema' || B.iso.length > 1 ? 'native' : 'base'})` : v))}
     ${row('Frame rate', sel('fps', FPS, e.fps, v => `${v} fps`))}
     ${row('Shutter', sel('angle', ANGLES, e.angle, v => `${v}° · ${shutterLabel({ angle: +v, fps: e.fps })}`))}
     ${row('ND', sel('nd', NDS, e.nd, v => +v ? `ND ${(+v).toFixed(1)} (${Math.round(+v / .3)} stop${+v === .3 ? '' : 's'})` : 'None'))}
@@ -449,7 +449,7 @@ function setExp(f, v) { const c = doc.cam, O = OPTICS[c.O] || OPTICS.O1;
   if (f === 'body') { const w0 = sensorOf(c); if (v) c.body = v; else { delete c.body; delete c.iso; delete c.fps; delete c.angle; delete c.nd; }
     const w1 = sensorOf(c); if (Math.abs(w1 - w0) > .01) { const fp = engine.focusPerson(), anchor = fp ? engine.headPos(fp) : new THREE.Vector3().fromArray(c.target), p = new THREE.Vector3().fromArray(c.pos), sh = p.clone().sub(anchor).multiplyScalar(w0 / w1).add(anchor).sub(p);
       c.pos = p.add(sh).toArray(); c.target = new THREE.Vector3().fromArray(c.target).add(sh).toArray(); syncOrbit(); toast(`Camera moved to keep the framing on the ${(w1 / 24.89 * 100).toFixed(0)}% sensor`); }
-    if (v && !c.iso) c.iso = BODIES[v].iso[0]; }
+    if (v && !c.iso) c.iso = 800; }
   else c[f] = +v;
   engine.applyLook(); renderCam(); commit(); hudSoon(); }
 function camSwitched(msg) { syncOrbit(); engine.applyLook(); keepFraming.prev = doc.cam.O; renderCam(); commit(); hudSoon(); planDirty = true; if (msg) toast(msg); }
