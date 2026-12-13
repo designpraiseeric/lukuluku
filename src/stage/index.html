@@ -133,6 +133,64 @@ button.ico{min-width:36px;padding-left:8px;padding-right:8px;font-size:17px;line
 #tlKeys i{position:absolute;top:0;width:9px;height:9px;margin-left:-4.5px;background:var(--signal);transform:rotate(45deg);border-radius:1px}#tlKeys i.on{background:#fff}
 .tl button,.tl select{min-height:30px;padding:4px 9px;font-size:12px;flex:none;width:auto}#tlTime{white-space:nowrap;flex:none;font-size:11px}
 @media(max-width:1000px){.tl{flex-wrap:wrap;top:26px}.tl .tlbar{order:-1;flex-basis:100%}}
+
+/* ---------- shell (Dec 2026 redesign): modes in shooting order, one inspector, a status bar ---------- */
+.app{grid-template-rows:auto 1fr auto}
+header{flex-wrap:nowrap;height:52px;padding:0 12px;gap:8px}
+#preset{width:auto;max-width:230px}
+.seg{display:inline-flex;padding:3px;gap:2px;background:#0f0f10;border:1px solid var(--line);border-radius:9px}
+.seg button{border:0;background:transparent;color:var(--dim);min-height:28px;padding:4px 14px;border-radius:6px}
+.seg button.on{background:rgba(217,3,238,.18);color:var(--ink);font-weight:600}
+/* one colour rule: solid magenta = an action (.pri), magenta tint = a state that is on */
+button.on{background:rgba(217,3,238,.18);color:var(--ink);border-color:rgba(217,3,238,.35)}
+.main{grid-template-columns:72px 260px minmax(0,1fr) 360px}
+.modes{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;background:var(--panel);border-right:1px solid var(--line)}
+.modes button{width:60px;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;border-radius:10px;background:transparent;color:var(--dim);padding:0}
+.modes button:hover{background:var(--panel2);color:var(--text)}
+.modes button.on{background:rgba(217,3,238,.18);color:var(--ink)}
+.modes .mn{font:10.5px var(--mono);opacity:.7}.modes .ml{font-size:12px;font-weight:600}
+#left [data-m]{display:none}
+body[data-mode="set"] #left [data-m="set"],body[data-mode="cast"] #left [data-m="cast"],body[data-mode="light"] #left [data-m="light"]{display:block}
+body[data-mode="look"] #left{display:none}
+body[data-mode="look"] .main{grid-template-columns:72px minmax(0,1fr) 360px}
+.phead{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line)}.phead[hidden]{display:none}
+.vhint{position:absolute;left:50%;top:34px;transform:translateX(-50%);max-width:calc(100% - 24px);padding:6px 12px;border-radius:16px;background:rgba(24,24,26,.92);border:1px solid var(--line);color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:opacity .4s;opacity:0}
+.vhint.show{opacity:1}.vhint b{color:var(--text);font-weight:600}
+.status{display:flex;align-items:center;gap:18px;height:28px;padding:0 14px;border-top:1px solid var(--line);background:#141415;color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden}
+.status b{color:var(--text);font-weight:600}
+.pop .mhead{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding:8px 8px 4px}
+.pop .mrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 8px 6px;font-size:13px}
+.pop .mrow .seg button{display:inline-block;width:auto;margin:0}
+.show-n{display:none}
+@media (max-width:1460px){#lookCode{display:inline}}
+@media (max-width:1180px){.brand small,.brand>span{display:none}}
+@media(max-width:1000px){
+ header{height:56px;padding:0 6px 0 10px;gap:4px}
+ .brand b,.brand>span,.hide-n{display:none!important}.show-n{display:inline}
+ #preset{flex:1;max-width:none;min-height:44px}
+ header button.ico,#projBtn{min-width:44px;min-height:44px}
+ .main{grid-template-columns:minmax(0,1fr)!important}
+ .modes{position:fixed;left:0;right:0;bottom:0;z-index:40;flex-direction:row;justify-content:stretch;gap:0;padding:0 0 env(safe-area-inset-bottom);border-right:0;border-top:1px solid var(--line);background:#141415}
+ .modes button{flex:1;width:auto;height:60px;border-radius:0}
+ .modes button.on{background:transparent;box-shadow:inset 0 3px 0 var(--accent)}
+ body{padding-bottom:calc(61px + env(safe-area-inset-bottom))}
+ .status,.vhint{display:none}
+ #viewSeg{position:absolute;right:8px;top:26px;z-index:7}
+ #viewSeg button{min-height:36px}
+ .tools button{min-height:40px!important}
+ .it{min-height:44px}
+ body[data-mode="look"] #left,body[data-mode="camera"] #left [data-m],body[data-mode="prompt"] #left [data-m]{display:none}
+}
+.tabs[hidden]{display:none!important}
+.sec h2 button{white-space:nowrap}
+@media(max-width:1000px){
+ header button.ico,#projBtn{width:44px;padding:0}
+ #redo{display:none}
+ .vp{height:min(80vw,46vh)!important}
+ #right{scroll-margin-top:calc(min(80vw,46vh) + 4px)}
+ .hud{right:150px;white-space:nowrap}.hud #hudL{overflow:hidden;text-overflow:ellipsis}.hud #hudR{display:none}
+ #viewSeg{top:6px}
+}
 </style>
 </head>
 <body>
@@ -140,37 +198,50 @@ button.ico{min-width:36px;padding-left:8px;padding-right:8px;font-size:17px;line
  <header>
   <a id="backLab" href="../lab.html" hidden data-moved="project-menu" style="color:var(--dim);text-decoration:none;font-size:13px;white-space:nowrap" title="The classic look lab with the calibrated reference plates">Classic lab</a>
   <h1 class="brand" title="Lukuluku Stage, by DesignPraise"><svg class="mark" viewBox="-120 -60 240 120" aria-hidden="true"><path d="M -28.4 -35.2 A46 46 0 1 0 -12 0 A12 12 0 0 1 12 0 A46 46 0 1 1 28.4 35.2" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/><polygon points="72,-24 80,-16 72,-8 64,-16" fill="#ffa800"/></svg><b>lukuluku</b><span>Stage</span><small>by <i>DesignPraise</i></small></h1>
-  <select id="preset" aria-label="Set preset" style="width:auto;max-width:230px"></select>
-  <div class="btns" role="group" aria-label="View">
-   <button id="vShot" class="on" title="Look through the shot camera (V)">Shot view</button>
-   <button id="vStage" title="Free view for blocking (V)">Stage view</button>
+  <select id="preset" aria-label="Set preset"></select>
+  <span id="viewHome"></span>
+  <div class="seg" id="viewSeg" role="group" aria-label="View">
+   <button id="vShot" class="on" title="Look through the shot camera (V)">Shot</button>
+   <button id="vStage" title="Free view for blocking (V)">Stage</button>
   </div>
-  <div class="btns" role="group" aria-label="People"><button id="pReal" class="on" title="Realistic people built from each person's settings (age, heritage, skin, hair, outfit). Blocking shows simple figures that load instantly.">Realistic</button><button id="pBlock" title="Simple blocking figures">Blocking</button></div>
   <span id="realLoad" class="code" style="display:none" aria-live="polite"></span>
-  <span class="histw"><button id="undo" class="ico" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button id="redo" class="ico" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button><button id="histBtn" title="History: every step, by name (Ctrl+H)" aria-expanded="false">History</button><div id="histPop" class="pop" hidden role="dialog" aria-label="History"></div></span>
   <span class="sp"></span>
-  <span class="code" id="lookCode"></span>
-  <select id="quality" aria-label="Render quality" style="width:auto"><option value="1">Full res</option><option value="0.66">Balanced</option><option value="0.45">Draft</option></select>
-  <button id="keysBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
-  <span class="histw"><button id="projBtn" aria-expanded="false" aria-haspopup="menu">Project ▾</button><div id="projPop" class="pop pop-r" hidden role="menu">
+  <span class="histw"><button id="undo" class="ico" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button id="redo" class="ico" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button><button id="histBtn" class="ico" title="History: every step, by name (Ctrl+H)" aria-label="History" aria-expanded="false">⟲</button><div id="histPop" class="pop pop-r" hidden role="dialog" aria-label="History"></div></span>
+  <button id="keysBtn" class="ico hide-n" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+  <span class="histw"><button id="projBtn" aria-expanded="false" aria-haspopup="menu" aria-label="Project menu"><span class="hide-n">Project ▾</span><span class="show-n">⋯</span></button><div id="projPop" class="pop pop-r" hidden role="menu">
+   <div class="mhead">Display</div>
+   <div class="mrow"><span>People</span><div class="seg" role="group" aria-label="People"><button id="pReal" class="on" title="Realistic people built from each person's settings (age, heritage, skin, hair, outfit). Blocking shows simple figures that load instantly.">Realistic</button><button id="pBlock" title="Simple blocking figures">Blocking</button></div></div>
+   <div class="mrow"><span>Quality</span><select id="quality" aria-label="Render quality" style="width:auto"><option value="1">Full res</option><option value="0.66">Balanced</option><option value="0.45">Draft</option></select></div>
+   <div class="mhead">Project</div>
    <button id="resetScene" role="menuitem">Reset scene<small>back to how the preset starts · undoable</small></button>
    <button id="saveProj" role="menuitem">Save project<small>download everything as .json</small></button>
    <button id="openProj" role="menuitem">Open project…<small>a .json saved before</small></button>
+   <button id="helpBtn" role="menuitem">Manual<small>every control explained · search it</small></button>
    <button id="tourBtn" role="menuitem">Take the tour<small>60 seconds around the screen</small></button>
    <a id="backLab2" href="../lab.html" role="menuitem" class="mi">Classic lab<small>the original look lab with reference plates</small></a>
   </div><input id="openFile" type="file" accept=".json,application/json" hidden></span>
+  <button id="exportBtn" class="pri hide-n" title="Prompts, passes, storyboards and shot packs">Export</button>
  </header>
  <div class="main">
+  <nav class="modes" id="modes" aria-label="Modes">
+   <button data-mode="set" title="Set: the room, set pieces and the sky"><span class="mn">01</span><span class="ml">Set</span></button>
+   <button data-mode="cast" title="Cast: the people, their poses and costumes"><span class="mn">02</span><span class="ml">Cast</span></button>
+   <button data-mode="light" title="Light: practicals and film lights"><span class="mn">03</span><span class="ml">Light</span></button>
+   <button data-mode="camera" title="Camera: framing, lens, named shots and the shot list"><span class="mn">04</span><span class="ml">Camera</span></button>
+   <button data-mode="look" title="Look: grade, film look and scopes"><span class="mn">05</span><span class="ml">Look</span></button>
+   <button data-mode="prompt" title="Prompt: prompts, passes and exports"><span class="mn">06</span><span class="ml">Prompt</span></button>
+  </nav>
   <aside id="left">
-   <div class="sec"><h2>Cast <button id="addPerson" title="Add a person">+ Person</button></h2><div class="list" id="castList"></div><button id="realAll" class="link" style="background:none;border:0;padding:6px 0;color:var(--dim);font-size:12px;min-height:0;text-decoration:underline" title="Download every realistic body, outfit and hairstyle so Stage works fully offline">Keep all realistic people offline</button></div>
-   <div class="sec"><h2>Set <span style="display:flex;gap:4px"><select id="kitSel" aria-label="Block type" style="width:auto;min-height:30px;font-size:12px"></select><button id="addObj">+ Add</button></span></h2><div class="list" id="setList"></div></div>
-   <div class="sec"><h2>Lights <span style="display:flex;gap:4px"><select id="lightSel" aria-label="Light type" style="width:auto;min-height:30px;font-size:12px"></select><button id="addLight">+ Add</button></span></h2><div class="list" id="lightList"></div></div>
-   <div class="sec note">Stage view: click to select, drag the gizmo to move, R rotates, S scales, M moves, Del deletes, Ctrl+D duplicates. Shot view: drag to orbit the camera, right-drag or two fingers to pan, wheel or pinch to dolly.</div>
+   <div class="sec" data-m="set"><h2>Set <span style="display:flex;gap:4px"><select id="kitSel" aria-label="Block type" style="width:auto;min-height:30px;font-size:12px"></select><button id="addObj">+ Add</button></span></h2><div class="list" id="setList"></div></div>
+   <div class="sec" data-m="cast"><h2>Cast <button id="addPerson" title="Add a person">+ Person</button></h2><div class="list" id="castList"></div><button id="realAll" class="link" style="background:none;border:0;padding:6px 0;color:var(--dim);font-size:12px;min-height:0;text-decoration:underline" title="Download every realistic body, outfit and hairstyle so Stage works fully offline">Keep all realistic people offline</button></div>
+   <div class="sec" data-m="light"><h2>Lights <span style="display:flex;gap:4px"><select id="lightSel" aria-label="Light type" style="width:auto;min-height:30px;font-size:12px"></select><button id="addLight">+ Add</button></span></h2><div class="list" id="lightList"></div></div>
+   <div class="pane" id="p-shots"></div>
   </aside>
   <section class="vp" id="vp">
    <canvas id="cv" aria-label="Live 3D viewport"></canvas>
    <div class="thirds" id="thirds"><i></i><i></i><i></i><i></i></div>
    <div class="hud"><span id="hudL"></span><span id="hudR"></span></div>
+   <div class="vhint" id="vhint" aria-live="polite"></div>
    <div class="tl" id="tl" hidden role="group" aria-label="Moving shot timeline">
     <button id="tlPlay" class="ico" aria-label="Play">▶</button>
     <div class="tlbar"><input type="range" id="tlT" min="0" max="5" step="0.01" value="0" aria-label="Time"><div id="tlKeys"></div></div>
@@ -181,15 +252,16 @@ button.ico{min-width:36px;padding-left:8px;padding-right:8px;font-size:17px;line
    <div class="tools" id="tools"></div>
   </section>
   <aside class="r" id="right">
-   <div class="tabs" role="tablist"><button data-t="insp" class="on">Selected</button><button data-t="cam">Camera &amp; look</button><button data-t="shots">Shots</button><button data-t="grade">Grade</button><button data-t="prompt">Prompt</button><button data-t="help">Help</button></div>
+   <div class="tabs" role="tablist" hidden><button data-t="insp" class="on">Selected</button><button data-t="cam">Camera &amp; look</button><button data-t="shots">Shots</button><button data-t="grade">Grade</button><button data-t="prompt">Prompt</button><button data-t="help">Help</button></div>
+   <div class="phead" id="helpHead" hidden><b>Manual</b><button id="helpClose" class="ico" aria-label="Close the manual">×</button></div>
    <div class="pane on" id="p-insp"></div>
    <div class="pane" id="p-cam"></div>
-   <div class="pane" id="p-shots"></div>
    <div class="pane" id="p-grade"></div>
    <div class="pane" id="p-prompt"></div>
    <div class="pane" id="p-help"></div>
   </aside>
  </div>
+ <footer class="status" id="status"><span id="stCount"></span><span id="stSel"></span><span class="sp"></span><span class="code" id="lookCode"></span></footer>
 </div>
 <div id="toast" role="status"></div>
 <script>window.LUKULUKU_REPO = 1;</script>
