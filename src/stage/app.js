@@ -11,6 +11,7 @@ import { initLookPanel } from './lookpanel.js';
 import { initHelp, HELP } from './help.js';
 import { initPalette, startScreen } from './palette.js';
 import { runChecks } from './checks.js';
+import { ensureCams, allCams, switchCam, addCam, removeCam, fovOf, LETTERS } from './cams.js';
 import { draw as drawPlan, fit as planFit, view as planMake, bounds as planBounds, hit as planHit, plotSheetPDF } from './plan.js';
 import { LOCATION_KIT } from './locations.js';
 let planOn = false, planDirty = true, planView = null, planDrag = null, planUser = null, planPan = null, planShapes = null; const planPts = new Map(); const planOpts = { labels: true, throwOn: true, coneOn: true }; // Plan view state
@@ -39,7 +40,7 @@ function newDoc(key) {
     cam: { pos: P.cam.pos ? [...P.cam.pos] : [0, 1.5, 3], target: P.cam.target ? [...P.cam.target] : [0, 1.4, 0], O: P.cam.O, N: null, focus: null, focusDist: null, roll: 0, note: '', frameSpec: P.cam.frame ? clone(P.cam) : null },
     look: Object.assign({ L: 'L7', H: 'H0', C: 'C1', K: 'K0', D: 'D0', M: 'M0', A: '2.39', exp: 0 }, P.look), shots: [] };
 }
-function setDoc(d, keepHist) { planUser = null; planShapes = null; if (pose.on) { pose.stop(); tc.enabled = engine.view === 'stage'; } doc = d; doc.look.G = ensureGradeShape(doc.look.G); engine.load(doc); if (lookPanel) lookPanel.sync(); if (typeof realBtns === "function") realBtns();
+function setDoc(d, keepHist) { planUser = null; planShapes = null; if (pose.on) { pose.stop(); tc.enabled = engine.view === 'stage'; } doc = ensureCams(d); doc.look.G = ensureGradeShape(doc.look.G); engine.load(doc); if (lookPanel) lookPanel.sync(); if (typeof realBtns === "function") realBtns();
   if (doc.cam.frameSpec) { const f = doc.cam.frameSpec; const r = frameCam(engine, f.frame, f.size, f.O, f.az || 0, f.el || 0); if (r) Object.assign(doc.cam, r); doc.cam.frameSpec = null; engine.applyLook(); } syncOrbit(); renderAll(); if (!keepHist) { HIST.u = []; HIST.r = []; HIST.last = JSON.stringify(doc); } histBtns(); attachGizmo(); if (typeof tlRender === 'function') { if (!doc.anim) tlIsOpen = false; tlRender(); } }
 
 /* ---------------- history + autosave ---------------- */
@@ -340,7 +341,7 @@ function renderCam() {
   const stops = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16]; const N = c.N || O.N;
   const camH = engine.shotCam.position.y;
   const fpN = (engine.focusPerson() || doc.people[0])?.name || '';
-  $('#p-cam').innerHTML = checksHTML() + `<div class="sec"><h2>Quick framing</h2>
+  $('#p-cam').innerHTML = camsHTML() + checksHTML() + `<div class="sec"><h2>Quick framing</h2>
     ${row('Frame', `<select id="qfWho">${doc.people.map(p => `<option ${p.name === fpN ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}${doc.people.length > 1 ? `<option value="__all">Everyone</option>` : ''}</select>`)}
     ${row('Angle', `<select id="qfAz">${opt([['0', 'Front'], ['35', '¾ from their left'], ['-35', '¾ from their right'], ['80', 'Profile, their left'], ['-80', 'Profile, their right'], ['180', 'From behind']], qfAz)}</select>`)}
     ${row('Height', `<select id="qfEl">${opt([['0', 'Eye level'], ['18', 'High angle'], ['50', 'Very high'], ['-18', 'Low angle'], ['-35', 'Very low']], qfEl)}</select>`)}
@@ -368,7 +369,18 @@ function renderCam() {
   $('#lookCode').innerHTML = [L.L, c.O, L.H, L.C, L.K, L.D, L.M].join('<em>◆</em>') + ' · ' + (CAT.aspect[L.A]?.short || L.A); $('#lookCode').classList.add('lc');
 }
 let qfAz = '0', qfEl = '0';
+function camsHTML() { const cs = allCams(doc), many = cs.length > 1;
+  return `<div class="sec" id="camsSec"><h2>Cameras <span class="code">${many ? cs.length + ' on this setup' : 'single camera'}</span></h2>
+    <div class="btns camrow">${cs.map(c => `<button data-camsw="${c.id}" class="${c.on ? 'on' : ''}" title="Camera ${c.id}: ${esc(CAT.optics[c.O]?.name || '')}">${c.id} · ${esc(CAT.optics[c.O]?.short || '')}</button>`).join('')}
+      ${cs.length < LETTERS.length ? `<button data-a="camAdd" title="Add another camera on this setup">+ Camera ${LETTERS[cs.length]}</button>` : ''}</div>
+    ${many ? `<div class="btns" style="margin-top:6px"><button data-a="saveSetup" class="pri" title="Save one shot per camera, all on one setup number">Save setup (${cs.map(c => c.id).join(' + ')})</button><button data-a="camRm" title="Remove the live camera">Remove ${doc.camId}</button></div>` : ''}
+    <div class="hint">${many ? `Camera ${doc.camId} is live: the picture, lens and framing below are its. The others show on the plan and in Checks.` : 'Add a B camera to shoot two angles at once. It starts beside this one on a longer lens.'}</div></div>`; }
+function camSwitched(msg) { syncOrbit(); engine.applyLook(); keepFraming.prev = doc.cam.O; renderCam(); commit(); hudSoon(); planDirty = true; if (msg) toast(msg); }
 $('#p-cam').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.camsw) { if (switchCam(doc, b.dataset.camsw)) camSwitched(`Camera ${doc.camId} is live`); return; }
+  if (b.dataset.a === 'camAdd') { const id = addCam(doc); if (id) { switchCam(doc, id); camSwitched(`Camera ${id} added and live: frame it, then Save setup`); } return; }
+  if (b.dataset.a === 'camRm') { const was = doc.camId; if (removeCam(doc, was)) camSwitched(`Camera ${was} removed`); return; }
+  if (b.dataset.a === 'saveSetup') { saveSetup(); return; }
   if (b.dataset.a === 'bakeRig') { if (doc.look.L === 'LX') { toast('Already editable: adjust them under Lights'); return; } const L0 = CAT.lighting[doc.look.L]; const specs = engine.rigLights(); let n = 0;
     for (const sp of specs) { const type = sp.point ? 'bulb' : sp.sun ? 'hmi' : sp.soft >= .6 ? 'softbox' : 'fresnel'; const pos = [sp.pos[0], 0, sp.pos[2]];
       const rotY = sp.aim ? Math.atan2(sp.aim[0] - sp.pos[0], sp.aim[2] - sp.pos[2]) : 0;
@@ -405,8 +417,14 @@ async function thumbNow(shot) { const keep = { cam: clone(doc.cam), look: clone(
   const ar = parseFloat(doc.look.A); const W = 320, H = Math.round(W / ar); const c = engine.beauty(W, H); const url = c.toDataURL('image/jpeg', .8);
   doc.cam = keep.cam; doc.look = keep.look; await engine.applyLook(); thumbs.set(shot.id, url); return url; }
 function specLine(s) { const O = CAT.optics[s.cam.O]; return `${O.short} · ${s.look.L} ${CAT.lighting[s.look.L].short} · ${CAT.color[s.look.C].short}`; }
-async function saveShot(name) { const A = analyse(engine); const s = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name || cap(A.shotSize) + (A.main ? ` — ${A.main.p.name}` : ''), cam: clone(doc.cam), look: clone(doc.look), note: doc.cam.note || '', anim: doc.anim ? clone(doc.anim) : undefined, code: A.code, mainId: A.main?.p.id };
-  doc.shots.push(s); await thumb(s); commit(); renderShots(); showTab('shots'); toast('Shot saved'); }
+const nextSetup = () => 1 + Math.max(0, ...doc.shots.map(s => s.setup || 0));
+async function saveShot(name, opts = {}) { const A = analyse(engine); const s = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name || cap(A.shotSize) + (A.main ? ` — ${A.main.p.name}` : ''), cam: clone(doc.cam), look: clone(doc.look), note: doc.cam.note || '', anim: doc.anim ? clone(doc.anim) : undefined, code: A.code, mainId: A.main?.p.id, camId: doc.camId, setup: opts.setup || nextSetup() };
+  doc.shots.push(s); if (opts.quiet) return s; await thumb(s); commit(); renderShots(); showTab('shots'); toast('Shot saved'); }
+/* one shot per camera, all on one setup number (1A, 1B, 1C…) */
+async function saveSetup() { if (!doc.cams.length) return saveShot(); const back = doc.camId, setup = nextSetup(); let n = 0;
+  for (const c of allCams(doc)) { switchCam(doc, c.id); engine.applyCam(); await saveShot(null, { setup, quiet: true }); n++; }
+  switchCam(doc, back); syncOrbit(); await engine.applyLook(); commit(); renderShots(); renderCam(); showTab('shots'); toast(`Setup ${setup}: ${n} shots saved, one per camera`); }
+const shotTag = (s) => s.setup ? `${s.setup}${s.camId || 'A'}` : '';
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 function renderShots() {
   const sel = new Set(covSel.length ? covSel : doc.people.slice(0, 2).map(p => p.name));
@@ -416,7 +434,7 @@ function renderShots() {
     <div class="sec"><h2>Coverage from this blocking</h2><div class="note">Pick one or two people. Lukuluku Stage places a master, a two-shot, both over-the-shoulders and both close-ups on your side of the 180° line (or six setups around one person).</div>
     <div class="btns" style="margin:6px 0">${doc.people.map(p => `<button data-cov="${esc(p.name)}" class="${sel.has(p.name) ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>
     <button data-s="cov">Generate coverage</button></div>
-    <div class="sec" id="shotList">${doc.shots.map((s, i) => `<div class="shot ${shotOn === s.id ? 'on' : ''}" data-id="${s.id}"><img alt="" src="${thumbs.get(s.id) || ''}"><div><b>${i + 1}. ${esc(s.name)}</b><small>${esc(specLine(s))}</small><input type="text" data-note="${s.id}" value="${esc(s.note || '')}" placeholder="Action / dialogue" style="min-height:28px;font-size:12px;margin-top:3px"><div class="act"><button data-go="${s.id}">Go</button><button data-upd="${s.id}" title="Replace with the current camera and look">Update</button><button data-up="${s.id}" aria-label="Move up">↑</button><button data-dn="${s.id}" aria-label="Move down">↓</button><button data-rm="${s.id}" aria-label="Delete">✕</button></div></div></div>`).join('') || '<div class="note">No shots yet. Frame something in Shot view and press Save shot, or generate coverage.</div>'}</div>
+    <div class="sec" id="shotList">${doc.shots.map((s, i) => `<div class="shot ${shotOn === s.id ? 'on' : ''}" data-id="${s.id}"><img alt="" src="${thumbs.get(s.id) || ''}"><div><b>${shotTag(s) ? `<span class="code">${shotTag(s)}</span> ` : `${i + 1}. `}${esc(s.name)}</b><small>${esc(specLine(s))}</small><input type="text" data-note="${s.id}" value="${esc(s.note || '')}" placeholder="Action / dialogue" style="min-height:28px;font-size:12px;margin-top:3px"><div class="act"><button data-go="${s.id}">Go</button><button data-upd="${s.id}" title="Replace with the current camera and look">Update</button><button data-up="${s.id}" aria-label="Move up">↑</button><button data-dn="${s.id}" aria-label="Move down">↓</button><button data-rm="${s.id}" aria-label="Delete">✕</button></div></div></div>`).join('') || '<div class="note">No shots yet. Frame something in Shot view and press Save shot, or generate coverage.</div>'}</div>
     <div class="sec"><h2>Export</h2><div class="btns"><button data-s="pdf" ${doc.shots.length ? '' : 'disabled'}>Storyboard PDF</button><button data-s="packAll" ${doc.shots.length ? '' : 'disabled'}>All shot packs (.zip)</button><button data-s="copyAll" ${doc.shots.length ? '' : 'disabled'}>Copy all prompts</button></div><div class="note" id="expNote"></div></div>`;
   for (const s of doc.shots) if (!thumbs.has(s.id)) thumb(s).then(u => { const im = document.querySelector(`.shot[data-id="${s.id}"] img`); if (im) im.src = u; });
 }
@@ -436,7 +454,7 @@ $('#p-shots').addEventListener('click', async e => { const b = e.target.closest(
 $('#p-shots').addEventListener('input', e => { const t = e.target; if (t.id === 'actNote') { doc.cam.note = t.value; save(); } if (t.dataset.note) { const s = doc.shots.find(x => x.id === t.dataset.note); if (s) { s.note = t.value; s.cam.note = t.value; save(); } } });
 $('#p-shots').addEventListener('change', () => commit());
 function goShot(id) { return serial(() => goShotNow(id)); }
-async function goShotNow(id) { const s = doc.shots.find(x => x.id === id); if (!s) return; shotOn = id; doc.cam = clone(s.cam); doc.cam.note = s.note || ''; doc.look = clone(s.look); if (s.anim) doc.anim = clone(s.anim); else delete doc.anim; tlT = 0; if (doc.anim) { applyAt(engine, 0, tlHooks); tlOpen(true); } else tlRender(); keepFraming.prev = doc.cam.O; syncOrbit(); await engine.applyLook(); setView('shot'); renderCam(); renderShots(); hudSoon(); }
+async function goShotNow(id) { const s = doc.shots.find(x => x.id === id); if (!s) return; shotOn = id; if (s.camId && s.camId !== doc.camId && !doc.cams.some(c => c.id === s.camId)) doc.cams.push({ ...clone(s.cam), id: s.camId }); if (s.camId) switchCam(doc, s.camId); doc.cam = clone(s.cam); doc.cam.note = s.note || ''; doc.look = clone(s.look); if (s.anim) doc.anim = clone(s.anim); else delete doc.anim; tlT = 0; if (doc.anim) { applyAt(engine, 0, tlHooks); tlOpen(true); } else tlRender(); keepFraming.prev = doc.cam.O; syncOrbit(); await engine.applyLook(); setView('shot'); renderCam(); renderShots(); hudSoon(); }
 
 /* ---------------- prompt + passes ---------------- */
 let pStyle = 'image', pControl = false, lastPasses = null, sample = null, downloads = null;
@@ -517,7 +535,7 @@ async function refine() {
 /* ---------------- tabs, hud, keys, projects ---------------- */
 let lookPanel = null;
 /* ---------------- Plan view: top-down plot, drag to move, plot sheet ---------------- */
-function camInfo() { const c = engine.shotCam; engine.applyCam(); const hfov = 2 * Math.atan(Math.tan(c.fov * D2R / 2) * c.aspect) / D2R; return { pos: doc.cam.pos, target: doc.cam.target, hfov }; }
+function camInfo() { const c = engine.shotCam; engine.applyCam(); const hfov = 2 * Math.atan(Math.tan(c.fov * D2R / 2) * c.aspect) / D2R; return { pos: doc.cam.pos, target: doc.cam.target, hfov, id: doc.camId, lens: lensShort(), others: doc.cams.map(o => ({ id: o.id, pos: o.pos, target: o.target, hfov: fovOf(o, doc.look).h, lens: CAT.optics[o.O]?.short || '' })) }; }
 const lensShort = () => CAT.optics[doc.cam.O]?.short || '';
 /* location models: read walls, floors, openings and fittings from their meshes (world boxes), cached until the scene changes */
 function locShapes() { if (planShapes) return planShapes; const out = []; let pending = false; const B = new THREE.Box3();
@@ -592,11 +610,11 @@ function updateChecks(A) { try { lastChecks = runChecks({ doc, engine, analysis:
   const sec = $('#checksSec'); if (sec) sec.outerHTML = checksHTML(); }
 function checksHTML() { const nP = lastChecks.filter(c => c.level === 'problem').length;
   return `<div class="sec" id="checksSec"><h2>Checks <span class="code">${lastChecks.length ? (nP ? nP + ' problem' + (nP > 1 ? 's' : '') + ' · ' : '') + (lastChecks.length - nP) + ' note' + (lastChecks.length - nP === 1 ? '' : 's') : 'all clear'}</span></h2>
-    <div class="note">Against the 180° and 30° rules, coverage, gear in frame and colour temperature, across the shot camera and your saved shots.</div>
-    ${lastChecks.map((c, i) => `<div class="chk ${c.level}"><span class="chl">${c.level === 'problem' ? 'Problem' : 'Note'}</span><b>${esc(c.title)}</b><p>${esc(c.body)}</p>${c.act ? `<button data-chk="${i}">${c.act.kind === 'shot' ? 'Go to the shot' : 'Select it'}</button>` : ''}</div>`).join('')}</div>`; }
+    <div class="note">Against the 180° and 30° rules, coverage, gear in frame and colour temperature, across your cameras and saved shots.</div>
+    ${lastChecks.map((c, i) => `<div class="chk ${c.level}"><span class="chl">${c.level === 'problem' ? 'Problem' : 'Note'}</span><b>${esc(c.title)}</b><p>${esc(c.body)}</p>${c.act ? `<button data-chk="${i}">${c.act.kind === 'shot' ? 'Go to the shot' : c.act.kind === 'cam' ? `Go to camera ${esc(c.act.id)}` : 'Select it'}</button>` : ''}</div>`).join('')}</div>`; }
 $('#stChecks').onclick = () => setMode('camera');
 $('#p-cam').addEventListener('click', e => { const b = e.target.closest('[data-chk]'); if (!b) return; const c = lastChecks[+b.dataset.chk]; if (!c || !c.act) return;
-  if (c.act.kind === 'shot') goShotNow(c.act.id); else select(c.act.id, true); });
+  if (c.act.kind === 'shot') goShotNow(c.act.id); else if (c.act.kind === 'cam') { if (switchCam(doc, c.act.id)) camSwitched(`Camera ${doc.camId} is live`); } else select(c.act.id, true); });
 function placeThirds() { const th = $('#thirds'), vp = engine.vp; if (!vp) return; const r = cv.getBoundingClientRect(), k = r.width / cv.width;
   th.style.left = vp.x * k + 'px'; th.style.width = vp.w * k + 'px'; th.style.top = (cv.height - vp.y - vp.h) * k + 'px'; th.style.height = vp.h * k + 'px';
   const [a, b, c, d] = th.children; a.style.cssText = 'left:33.33%;top:0;bottom:0;width:1px'; b.style.cssText = 'left:66.66%;top:0;bottom:0;width:1px'; c.style.cssText = 'top:33.33%;left:0;right:0;height:1px'; d.style.cssText = 'top:66.66%;left:0;right:0;height:1px'; }
@@ -779,7 +797,7 @@ const palette = initPalette({ items: () => {
   const it = [], add = (group, label, run, o = {}) => it.push({ group, label, run, ...o });
   for (const [m, l] of [['set', 'Set'], ['cast', 'Cast'], ['light', 'Light'], ['camera', 'Camera'], ['look', 'Look'], ['prompt', 'Prompt']]) add('Go to', l + ' mode', () => setMode(m), { top: 1 });
   add('Go to', 'Shot view', () => setView('shot'), { top: 1, keys: 'V' }); add('Go to', 'Stage view', () => setView('stage'), { top: 1, keys: 'V' }); add('Go to', 'Plan view', () => setView('plan'), { top: 1 });
-  add('Actions', 'Save shot', () => saveShot(), { top: 1 }); add('Actions', 'Add a person', () => { setMode('cast'); $('#addPerson').click(); }, { top: 1 }); add('Actions', 'Plot sheet PDF', () => exportPlotSheet(), { top: 1 });
+  add('Actions', 'Save shot', () => saveShot(), { top: 1 }); add('Actions', 'Add a camera (B, C…)', () => { setMode('camera'); const id = addCam(doc); if (id) { switchCam(doc, id); camSwitched(`Camera ${id} added and live`); } }); add('Actions', 'Save setup (one shot per camera)', () => saveSetup()); add('Actions', 'Add a person', () => { setMode('cast'); $('#addPerson').click(); }, { top: 1 }); add('Actions', 'Plot sheet PDF', () => exportPlotSheet(), { top: 1 });
   add('Actions', 'Copy the prompt for this shot', () => { setMode('prompt'); setTimeout(() => $('#pCopy')?.click(), 30); }, { top: 1 }); add('Actions', 'Plan PNG', () => exportPlanPNG()); add('Actions', 'Moving shot timeline', () => tlOpen(true));
   add('Actions', 'Thirds guide on / off', () => { $('#thirds').classList.toggle('on'); placeThirds(); renderTools(); }); add('Actions', 'Undo', () => undo(), { keys: 'Ctrl Z' }); add('Actions', 'Redo', () => redo(), { keys: 'Ctrl ⇧ Z' }); add('Actions', 'History', () => $('#histBtn').click(), { keys: 'Ctrl H' });
   add('Actions', doc.realPeople !== false ? 'Switch to blocking figures' : 'Switch to realistic people', () => setReal(doc.realPeople === false));

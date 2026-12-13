@@ -23,14 +23,14 @@ function spotDir(o) { const L = KIT[o.type].light; if (L.kind === 'spotsun') { c
 export function bounds(doc, cam, shapes = []) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; const add = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
   // focus on where the action is: the cast and the camera; set pieces count only within reach of them (a skyline 400 m away does not shrink the plan)
-  const anchors = doc.people.map(p => [p.pos[0], p.pos[1]]).concat(cam ? [[cam.pos[0], cam.pos[2]]] : []);
+  const anchors = doc.people.map(p => [p.pos[0], p.pos[1]]).concat(cam ? [[cam.pos[0], cam.pos[2]], ...(cam.others || []).map(o => [o.pos[0], o.pos[2]])] : []);
   const cx = anchors.length ? anchors.reduce((s, a) => s + a[0], 0) / anchors.length : 0, cz = anchors.length ? anchors.reduce((s, a) => s + a[1], 0) / anchors.length : 0;
   const R = Math.max(8, 1.6 * Math.max(0, ...anchors.map(a => Math.hypot(a[0] - cx, a[1] - cz)))), near = (x, z) => Math.hypot(x - cx, z - cz) <= R;
   const objs = doc.objects.filter(o => KIT[o.type] && o.type !== 'floor' && Math.max(o.size[0], o.size[2]) < 40 && !LOCS.has(o.type) && near(o.pos[0], o.pos[2]));
   for (const o of objs) footprint(o).forEach(([x, z]) => add(x, z));
   for (const sh of shapes) if (sh.kind !== 'floor') (sh.pts || sh.line).forEach(([x, z]) => { if (near(x, z)) add(x, z); });
   for (const p of doc.people) add(p.pos[0], p.pos[1]);
-  if (cam) add(cam.pos[0], cam.pos[2]);
+  if (cam) { add(cam.pos[0], cam.pos[2]); for (const o of cam.others || []) add(o.pos[0], o.pos[2]); }
   if (!isFinite(x0)) for (const o of doc.objects.filter(o => o.type === 'floor')) footprint(o).forEach(([x, z]) => add(x, z));
   if (!isFinite(x0)) { x0 = -3; x1 = 3; z0 = -3; z1 = 3; }
   const pad = .8; return { x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad };
@@ -72,13 +72,14 @@ export function draw(ctx, doc, opts) {
         if (opts.labels !== false) { ctx.fillStyle = T.dim; ctx.font = `11px ${font}`; ctx.textAlign = 'center'; ctx.fillText(o.type === 'doorwall' ? 'Door' : 'Window', (ax + bx) / 2, (ay + by) / 2 - 8); } } }
     else { ctx.fillStyle = T.piece; ctx.fill(); ctx.strokeStyle = T.pieceLine; ctx.lineWidth = 1; ctx.stroke();
       const big = Math.min(o.size[0], o.size[2]) * s, holdsLight = objs.some(l => isLight(l.type) && insidePts(fp, l.pos[0], l.pos[2])); if (opts.labels !== false && !holdsLight && big > 14 && Math.max(o.size[0], o.size[2]) < 40) { const [cx, cy] = to(o.pos[0], o.pos[2]); ctx.fillStyle = T.dim; ctx.font = `11px ${font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.label || KIT[o.type].label, cx, cy); ctx.textBaseline = 'alphabetic'; } } }
-  // camera cone
-  const cam = opts.cam; if (cam) { const [cx, cy] = to(cam.pos[0], cam.pos[2]), dx = cam.target[0] - cam.pos[0], dz = cam.target[2] - cam.pos[2], dist = Math.hypot(dx, dz) || 1, a = Math.atan2(dz, dx), half = (cam.hfov / 2) * D2R, len = Math.max(dist * 1.5, 3) * s;
+  // cameras: the rig's other cameras dimmed, then the live one on top
+  const drawCam = (cam, live) => { const col = live ? T.accent : T.dim, [cx, cy] = to(cam.pos[0], cam.pos[2]), dx = cam.target[0] - cam.pos[0], dz = cam.target[2] - cam.pos[2], dist = Math.hypot(dx, dz) || 1, a = Math.atan2(dz, dx), half = (cam.hfov / 2) * D2R, len = Math.max(dist * 1.5, 3) * s;
     if (opts.coneOn !== false) { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a - half) * len, cy + Math.sin(a - half) * len); ctx.lineTo(cx + Math.cos(a + half) * len, cy + Math.sin(a + half) * len); ctx.closePath();
-      ctx.fillStyle = T.accent + '14'; ctx.fill(); ctx.setLineDash([6, 5]); ctx.strokeStyle = T.accent + '99'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
-    ctx.save(); ctx.translate(cx, cy); ctx.rotate(a + Math.PI / 2); ctx.fillStyle = T.accent; ctx.beginPath(); ctx.roundRect(-13, -9, 26, 22, 4); ctx.fill(); ctx.beginPath(); ctx.moveTo(-8, -9); ctx.lineTo(8, -9); ctx.lineTo(11, -16); ctx.lineTo(-11, -16); ctx.closePath(); ctx.fill();
-    ctx.rotate(-(a + Math.PI / 2)); ctx.fillStyle = T.personText; ctx.font = `bold 12px ${font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('A', 0, 0); ctx.restore(); ctx.textBaseline = 'alphabetic';
-    if (opts.labels !== false) { ctx.fillStyle = T.ink; ctx.font = `12px ${mono}`; ctx.textAlign = 'left'; ctx.fillText(`Cam A${opts.lens ? ' · ' + opts.lens : ''}`, cx + 18, cy + 26); } }
+      ctx.fillStyle = col + (live ? '14' : '0c'); ctx.fill(); ctx.setLineDash(live ? [6, 5] : [3, 5]); ctx.strokeStyle = col + (live ? '99' : '66'); ctx.lineWidth = live ? 1.5 : 1; ctx.stroke(); ctx.setLineDash([]); }
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(a + Math.PI / 2); ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(-13, -9, 26, 22, 4); ctx.fill(); ctx.beginPath(); ctx.moveTo(-8, -9); ctx.lineTo(8, -9); ctx.lineTo(11, -16); ctx.lineTo(-11, -16); ctx.closePath(); ctx.fill();
+    ctx.rotate(-(a + Math.PI / 2)); ctx.fillStyle = live ? T.personText : T.bg; ctx.font = `bold 12px ${font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(cam.id || 'A', 0, 0); ctx.restore(); ctx.textBaseline = 'alphabetic';
+    if (opts.labels !== false) { ctx.fillStyle = live ? T.ink : T.dim; ctx.font = `12px ${mono}`; ctx.textAlign = 'left'; const lens = live ? (opts.lens || cam.lens) : cam.lens; ctx.fillText(`Cam ${cam.id || 'A'}${lens ? ' · ' + lens : ''}`, cx + 18, cy + 26); } };
+  if (opts.cam) { for (const o of opts.cam.others || []) drawCam(o, false); drawCam(opts.cam, true); }
   // people: numbered discs with a facing tick
   doc.people.forEach((p, i) => { const [px, py] = to(p.pos[0], p.pos[1]), r = Math.max(9, .24 * s), f = (p.rotY || 0) * D2R, fx = Math.sin(f), fz = Math.cos(f);
     ctx.strokeStyle = T.person; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(px + fx * r, py + fz * r); ctx.lineTo(px + fx * (r + 9), py + fz * (r + 9)); ctx.stroke();
@@ -110,7 +111,7 @@ export function hit(doc, view, px, py) { const [x, z] = view.from(px, py), tol =
   return os[0]?.id || null; }
 
 /* gear list: the camera, then lights grouped by unit, kind, colour temperature, gel and on/off */
-export function gearList(doc, lens) { const rows = [{ item: 'Camera A', note: lens || '', qty: 1 }], seen = new Map();
+export function gearList(doc, lens, cam) { const rows = [{ item: `Camera ${cam?.id || 'A'}`, note: lens || '', qty: 1 }, ...(cam?.others || []).map(o => ({ item: `Camera ${o.id}`, note: o.lens || '', qty: 1 }))].sort((a, b) => a.item.localeCompare(b.item)), seen = new Map();
   for (const o of doc.objects.filter(o => KIT[o.type] && isLight(o.type))) { const S = lightState(o), film = KIT[o.type].film;
     const item = o.unit || KIT[o.type].label, note = [film ? 'Film light' : 'Practical', S.K ? S.K + ' K' : '', S.gel !== 'none' ? GELS[S.gel][0] : '', S.on ? '' : 'stays off'].filter(Boolean).join(' · ');
     const k = item + '|' + note; if (seen.has(k)) seen.get(k).qty++; else { const r = { item, note, qty: 1, film: !!film }; seen.set(k, r); rows.push(r); } }
@@ -128,5 +129,5 @@ export async function plotSheetPDF({ title, doc, cam, shapes = [], lens, shotLin
   const head = (t) => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(20); pdf.text(t, RX, y); y += 4.2; pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(50); };
   head('Camera'); pdf.text(pdf.splitTextToSize(shotLine || lens || '', RW).slice(0, 2), RX, y); y += 4 * Math.min(2, pdf.splitTextToSize(shotLine || '', RW).length || 1) + 2;
   if (castLines.length) { head('Cast'); for (const l of castLines.slice(0, 10)) { pdf.text(pdf.splitTextToSize(l, RW)[0], RX, y); y += 3.8; } y += 2; }
-  head('Gear list'); for (const r of gearList(doc, lens)) { if (y > PH - M - 2) { pdf.text('…', RX, y); break; } pdf.setTextColor(20); pdf.text(`${r.qty} ×  ${r.item}`, RX, y); pdf.setTextColor(110); const n = pdf.splitTextToSize(r.note, RW - 4)[0] || ''; if (n) { y += 3.4; pdf.text(n, RX + 6, y); } y += 4.4; }
+  head('Gear list'); for (const r of gearList(doc, lens, cam)) { if (y > PH - M - 2) { pdf.text('…', RX, y); break; } pdf.setTextColor(20); pdf.text(`${r.qty} ×  ${r.item}`, RX, y); pdf.setTextColor(110); const n = pdf.splitTextToSize(r.note, RW - 4)[0] || ''; if (n) { y += 3.4; pdf.text(n, RX + 6, y); } y += 4.4; }
   return pdf.output('blob'); }
