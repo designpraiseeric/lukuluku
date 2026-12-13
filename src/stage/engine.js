@@ -123,7 +123,15 @@ export class Engine {
       this.skyDome.userData.horizon.copy(u.hor.value);
       if (env.sun && env.sky !== 'night') { u.sunDir.value.fromArray(env.sun.dir).normalize(); u.sunCol.value.set(env.sun.color).convertSRGBToLinear().multiplyScalar(env.sky === 'golden' ? .8 : .5); } else u.sunCol.value.setRGB(0, 0, 0);
       this.scene.background = null; }
+    this.skyEnv = this.skyOn ? this.makeSkyEnv(SK, env) : null;
   }
+  /* a small equirect sky (zenith, horizon, ground, sun) for water to reflect; only water uses it, so no other look changes */
+  makeSkyEnv(SK, env) { const k = `${env.sky}|${(env.sun && env.sun.dir || []).join()}`; if (this._skyEnvKey === k && this._skyEnv) return this._skyEnv;
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, SK[0]); gr.addColorStop(.47, SK[1]); gr.addColorStop(.5, SK[1]); gr.addColorStop(.56, SK[2]); gr.addColorStop(1, SK[2]); g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
+    if (env.sun && env.sky !== 'night') { const d = new THREE.Vector3().fromArray(env.sun.dir).normalize(), u = (.5 + Math.atan2(d.z, d.x) / (2 * Math.PI)) * 512, v = (.5 - Math.asin(d.y) / Math.PI) * 256;
+      const sg = g.createRadialGradient(u, v, 0, u, v, 60); sg.addColorStop(0, env.sun.color || '#fff2dc'); sg.addColorStop(.12, (env.sun.color || '#fff2dc') + 'cc'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(0, 0, 512, 256); }
+    const t = new THREE.CanvasTexture(cv); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; if (this._skyEnv) this._skyEnv.dispose(); this._skyEnvKey = k; this._skyEnv = t; return t; }
   skyFollow(cam) { if (this.skyDome && this.skyDome.visible) this.skyDome.position.copy(cam.position); }
 
   /* ---------- look: lighting rigs, practicals, haze ---------- */
@@ -196,6 +204,8 @@ export class Engine {
     for (const g of this.ents.values()) if (g.userData.fixtureVisible === false) g.traverse(o => { if (o.isMesh) o.visible = show; });
   }
   updatePeople(t) {
+    for (const g of this.ents.values()) { const wt = g.userData.water; if (!wt) continue; wt.offset.set(t * .011, t * .007);   // water ripples drift
+      const m = g.userData.waterMat, e = this.skyEnv || null; if (m && m.envMap !== e) { m.envMap = e; m.envMapIntensity = .85; m.needsUpdate = true; } }
     for (const g of this.ents.values()) { const pl = g.userData.practical; if (!pl || !pl.userData.flicker || pl.userData.flicker === 'none' || !pl.userData.base) continue;
       const f = pl.userData.flicker, ph = (g.id % 7) * 1.3, n = f === 'candle' ? 1 + Math.sin(t * 13 + ph) * .05 + Math.sin(t * 7.3 + ph) * .06 : f === 'fire' ? 1 + Math.sin(t * 9 + ph) * .12 + Math.sin(t * 23 + ph) * .08 + Math.sin(t * 3.1) * .06 : f === 'fluoro' ? (Math.sin(t * 2.3 + ph) > .93 ? .25 : 1) : f === 'tv' ? 1 + Math.sin(t * 1.7 + ph) * .15 + Math.sin(t * 5.3) * .1 : 1;
       pl.intensity = pl.userData.base * (pl.userData.lvl ?? 1) * n; }
