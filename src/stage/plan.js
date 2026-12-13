@@ -118,6 +118,7 @@ export function gearList(doc, lens, cam) { const rows = [{ item: `Camera ${cam?.
   for (const o of doc.objects.filter(o => KIT[o.type] && isLight(o.type))) { const S = lightState(o), film = KIT[o.type].film;
     const item = o.unit || KIT[o.type].label, note = [film ? 'Film light' : 'Practical', S.K ? S.K + ' K' : '', S.gel !== 'none' ? GELS[S.gel][0] : '', S.on ? '' : 'stays off'].filter(Boolean).join(' · ');
     const k = item + '|' + note; if (seen.has(k)) seen.get(k).qty++; else { const r = { item, note, qty: 1, film: !!film }; seen.set(k, r); rows.push(r); } }
+  for (const o of doc.objects.filter(o => KIT[o.type] && KIT[o.type].grip)) { const item = KIT[o.type].label, r = rows.find(x => x.item === item); if (r) r.qty++; else rows.push({ item, note: 'Grip · C-stand', qty: 1 }); }
   return rows; }
 
 /* the plot sheet: A4 landscape. Plan on the left; title, frame, cast, camera and gear list on the right */
