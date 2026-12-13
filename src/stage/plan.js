@@ -31,6 +31,7 @@ export function bounds(doc, cam, shapes = []) {
   for (const sh of shapes) if (sh.kind !== 'floor') (sh.pts || sh.line).forEach(([x, z]) => { if (near(x, z)) add(x, z); });
   for (const p of doc.people) add(p.pos[0], p.pos[1]);
   if (cam) { add(cam.pos[0], cam.pos[2]); for (const o of cam.others || []) add(o.pos[0], o.pos[2]); }
+  if (doc.trace) { const t = doc.trace; add(t.x, t.z); add(t.x + t.w * t.mpp, t.z + t.h * t.mpp); }
   if (!isFinite(x0)) for (const o of doc.objects.filter(o => o.type === 'floor')) footprint(o).forEach(([x, z]) => add(x, z));
   if (!isFinite(x0)) { x0 = -3; x1 = 3; z0 = -3; z1 = 3; }
   const pad = .8; return { x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad };
@@ -54,6 +55,8 @@ export function draw(ctx, doc, opts) {
   // floors
   for (const o of objs.filter(o => o.type === 'floor')) { poly(footprint(o)); ctx.fillStyle = T.floor; ctx.fill(); }
   const shapes = opts.shapes || []; for (const sh of shapes.filter(x => x.kind === 'floor')) { poly(sh.pts); ctx.fillStyle = T.floor; ctx.fill(); }
+  // traced floor plan (an image under the walls), when one is loaded
+  const tr = opts.trace; if (tr && tr.img && tr.img.complete && tr.img.naturalWidth) { const [px, py] = to(tr.x, tr.z); ctx.save(); ctx.globalAlpha = tr.opacity ?? .5; ctx.drawImage(tr.img, px, py, tr.w * tr.mpp * s, tr.h * tr.mpp * s); ctx.restore(); }
   // light throw (under everything else)
   if (opts.throwOn !== false) for (const o of objs.filter(o => isLight(o.type))) { const S = lightState(o); if (!S.on) continue; const [px, py] = to(o.pos[0], o.pos[2]), col = lightHex(o), L = KIT[o.type].light, dir = spotDir(o);
     const reach = Math.min(8, (L.kind === 'spot' || L.kind === 'spotsun' ? 4.5 : 1.8) * Math.pow(1.25, S.stops) * (KIT[o.type].film ? 1.3 : 1)) * s;

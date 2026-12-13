@@ -11,11 +11,13 @@ import { initLookPanel } from './lookpanel.js';
 import { initHelp, HELP } from './help.js';
 import { initPalette, startScreen } from './palette.js';
 import { runChecks } from './checks.js';
+import { snapPoint, wallFromSeg, roomFromRect, wallAt, putOpening, scaleTrace, readTraceFile } from './plandraw.js';
 import { BODIES, GROUPS, ISOS, FPS, ANGLES, NDS, bodyOf, sensorOf, exposureOf, exposureEV, exposureAdvice, shutterLabel, cameraLine } from './exposure.js';
 import { ensureCams, allCams, switchCam, addCam, removeCam, fovOf, LETTERS } from './cams.js';
 import { draw as drawPlan, fit as planFit, view as planMake, bounds as planBounds, hit as planHit, plotSheetPDF } from './plan.js';
 import { LOCATION_KIT } from './locations.js';
 let planOn = false, planDirty = true, planView = null, planDrag = null, planUser = null, planPan = null, planShapes = null; const planPts = new Map(); const planOpts = { labels: true, throwOn: true, coneOn: true }; // Plan view state
+let planDrawOn = false, drawTool = null, drawSt = {}; const traceImg = new Image(); // drawing rooms in Plan
 let mode = 'set', helpOpen = false; // current mode (Set, Cast, Light, Camera, Look, Prompt) and whether the manual is showing
 import { SHOT, NAMED, shotPlacement } from './shotcomp.js';
 import { captureKey, addKey, applyAt, recordAnimatic } from './anim.js';
@@ -32,6 +34,44 @@ const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('
 const D2R = Math.PI / 180;
 const engine = new Engine($('#cv')); window.__stage = engine;
 let doc = null, PID = 1; let tlT = 0, tlPlaying = false, tlIsOpen = false; const thumbs = new Map();
+function drawReset() { drawSt = {}; planDirty = true; renderTools(); vhint(); }
+function drawHint() { const m = { wall: 'Tap to start a wall, tap again for each corner · tap the first point or Done to finish · snaps to wall ends, square angles and 5 cm',
+    room: 'Drag a rectangle to make a room: four walls and a floor', door: 'Tap a wall to put a door there', window: 'Tap a wall to put a window there',
+    trace: !doc.trace ? 'Import a floor plan image (PNG or JPEG) to trace over' : drawSt.scale ? (drawSt.scale.length ? 'Now tap the other end of something you know the length of' : 'Tap one end of something you know the length of (a wall, a door)') : drawSt.trMove ? 'Drag to move the floor plan under the walls' : 'Set scale first, then trace it with Wall and Room' };
+  return m[drawTool] || ''; }
+function traceOpts() { const t = doc.trace; if (!t) return null; if (traceImg.dataset.src !== t.src) { traceImg.dataset.src = t.src; traceImg.onload = () => { planDirty = true; }; traceImg.src = t.src; } return { ...t, img: traceImg }; }
+const tolM = (px = 12) => px / (planView?.s || 40);
+/* pointer down in draw mode: returns true when the tool used the press */
+function drawDown(px, py) { const [wx, wz] = planView.from(px, py);
+  if (drawTool === 'wall') { const ch = drawSt.chain || (drawSt.chain = []), last = ch[ch.length - 1], p = snapPoint(doc, wx, wz, tolM(), last, ch);
+    if (ch.length > 1 && Math.hypot(p.x - ch[0][0], p.z - ch[0][1]) < 1e-3) { addWall(last, ch[0]); drawSt.chain = null; toast('Room closed'); planDirty = true; return true; }
+    if (last) { if (Math.hypot(p.x - last[0], p.z - last[1]) < .1) { drawSt.chain = null; planDirty = true; return true; } addWall(last, [p.x, p.z]); }
+    ch.push([p.x, p.z]); planDirty = true; return true; }
+  if (drawTool === 'room') { const p = snapPoint(doc, wx, wz, tolM()); drawSt.rect = { a: [p.x, p.z], b: [p.x, p.z] }; return true; }
+  if (drawTool === 'door' || drawTool === 'window') { const hit = wallAt(doc, wx, wz, tolM(14)); if (!hit) { toast('Tap on a wall'); return true; }
+    putOpening(hit.o, drawTool, hit.t); engine.rebuild(hit.o.id); engine.applyLook(); planShapes = null; commit(`Added a ${drawTool}`); planDirty = true; return true; }
+  if (drawTool === 'trace' && doc.trace) { if (drawSt.scale) { drawSt.scale.push([wx, wz]); if (drawSt.scale.length === 2) { const [a, b] = drawSt.scale, d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const v = prompt(`How long is that, in metres? (now ${d.toFixed(2)} m)`, d.toFixed(2)); if (v && scaleTrace(doc.trace, a, b, parseFloat(v.replace(',', '.')))) { commit('Scaled the floor plan'); toast(`Scaled: that line is now ${parseFloat(v.replace(',', '.'))} m`); } drawSt.scale = null; renderTools(); }
+      planDirty = true; vhint(); return true; }
+    if (drawSt.trMove) { drawSt.trDrag = { x: wx, z: wz, ox: doc.trace.x, oz: doc.trace.z }; return true; } }
+  return drawTool !== 'trace'; }
+function drawMove(px, py) { const [wx, wz] = planView.from(px, py);
+  if (drawTool === 'wall') { const ch = drawSt.chain, last = ch && ch[ch.length - 1], p = snapPoint(doc, wx, wz, tolM(), last, ch || []); drawSt.cur = [p.x, p.z]; planDirty = true; return false; }
+  if (drawTool === 'room' && drawSt.rect) { const p = snapPoint(doc, wx, wz, tolM()); drawSt.rect.b = [p.x, p.z]; planDirty = true; return true; }
+  if (drawSt.trDrag) { const d = drawSt.trDrag; doc.trace.x = +(d.ox + wx - d.x).toFixed(3); doc.trace.z = +(d.oz + wz - d.z).toFixed(3); planDirty = true; return true; }
+  return false; }
+function drawUp() { if (drawSt.rect) { const objs = roomFromRect(drawSt.rect.a, drawSt.rect.b); drawSt.rect = null; if (objs.length) { for (const o of objs) { doc.objects.push(o); engine.addEnt(o, false); } engine.applyLook(); planShapes = null; commit('Drew a room'); renderLists(); } planDirty = true; return true; }
+  if (drawSt.trDrag) { drawSt.trDrag = null; commit('Moved the floor plan'); return true; } return false; }
+function addWall(a, b) { const o = wallFromSeg(a, b); if (!o) return; doc.objects.push(o); engine.addEnt(o, false); engine.applyLook(); planShapes = null; commit('Drew a wall'); renderLists(); }
+/* the live preview on top of the plan: the chain so far, the wall being drawn with its length, the room rectangle, the scale line */
+function drawOverlay(ctx) { const V = planView, to = V.to, acc = '#d903ee'; ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = acc; ctx.fillStyle = acc; ctx.font = '12px "Google Sans Code", ui-monospace, monospace';
+  const dot = (p) => { const [x, y] = to(p[0], p[1]); ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); };
+  const len = (a, b) => { const [ax, ay] = to(a[0], a[1]), [bx, by] = to(b[0], b[1]); ctx.fillStyle = '#fff'; ctx.fillText(Math.hypot(b[0] - a[0], b[1] - a[1]).toFixed(2) + ' m', (ax + bx) / 2 + 8, (ay + by) / 2 - 8); ctx.fillStyle = acc; };
+  const ch = drawSt.chain; if (ch && ch.length) { ch.forEach(dot); const last = ch[ch.length - 1]; if (drawSt.cur) { const [ax, ay] = to(last[0], last[1]), [bx, by] = to(drawSt.cur[0], drawSt.cur[1]); ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]); len(last, drawSt.cur); } }
+  else if (drawTool === 'wall' && drawSt.cur) dot(drawSt.cur);
+  const r = drawSt.rect; if (r) { const [ax, ay] = to(r.a[0], r.a[1]), [bx, by] = to(r.b[0], r.b[1]); ctx.setLineDash([6, 4]); ctx.strokeRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay)); ctx.setLineDash([]); ctx.fillStyle = '#fff'; ctx.fillText(`${Math.abs(r.b[0] - r.a[0]).toFixed(2)} × ${Math.abs(r.b[1] - r.a[1]).toFixed(2)} m`, Math.min(ax, bx) + 6, Math.min(ay, by) - 8); }
+  if (drawSt.scale) drawSt.scale.forEach(dot);
+  ctx.restore(); }
 
 /* ---------------- document ---------------- */
 function newDoc(key) {
@@ -123,18 +163,27 @@ const narrow = () => matchMedia('(max-width:1000px)').matches;
 function select(id, fromList) { if (pose.on && pose.p && pose.p.id !== id) poseEditStop(); engine.select(id); attachGizmo(); if (id) { const k = kindOf(id); if (k && (k !== mode || helpOpen)) setMode(k); } renderLists(); renderInspector(); if (id && narrow() && !fromList) $('#right').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 
 /* ---------------- views ---------------- */
-function setView(v) { planOn = v === 'plan'; if (planOn) v = 'shot'; engine.view = v; $('#vShot').classList.toggle('on', v === 'shot' && !planOn); $('#vStage').classList.toggle('on', v === 'stage'); $('#vPlan').classList.toggle('on', planOn);
+function setView(v) { planOn = v === 'plan'; if (!planOn && planDrawOn) { planDrawOn = false; drawTool = null; drawSt = {}; } if (planOn) v = 'shot'; engine.view = v; $('#vShot').classList.toggle('on', v === 'shot' && !planOn); $('#vStage').classList.toggle('on', v === 'stage'); $('#vPlan').classList.toggle('on', planOn);
   $('#cv').style.visibility = planOn ? 'hidden' : ''; if (!planOn && !$('#planCv').hidden) { const pc = $('#planCv'); pc.getContext('2d').clearRect(0, 0, pc.width, pc.height); pc.width = 1; pc.height = 1; } $('#planCv').hidden = !planOn; if (!planOn) hudSoon();   // wipe the plan so no stale layer shows, and put the shot line back in the HUD
   $('#planLegend').hidden = !planOn; $('#thirds').style.display = planOn ? 'none' : ''; planDirty = true;
   orbitShot.enabled = v === 'shot' && !planOn; orbitEdit.enabled = v === 'stage'; tc.camera = engine.editCam;
   if (v === 'stage' && !setView.inited) { setView.inited = 1; const t = new THREE.Vector3().fromArray(doc.cam.target); engine.editCam.position.copy(engine.shotCam.position).sub(t).multiplyScalar(2.2).add(t).add(new THREE.Vector3(0, 3, 0)); orbitEdit.target.copy(t); orbitEdit.update(); }
   attachGizmo(); renderTools(); vhint(); }
-function vhint() { const h = $('#vhint'); if (!h) return; h.innerHTML = planOn ? 'Drag a person, light or set piece to move it · tap to select · the camera cone is the shot' : engine.view === 'shot' ? 'Drag to orbit · right-drag pans · wheel dollies · tap someone to select · <b>V</b> stage view' : 'Click to select · drag the gizmo · <b>M</b> move · <b>R</b> rotate · <b>S</b> scale · <b>V</b> shot view'; h.classList.add('show'); clearTimeout(vhint.t); vhint.t = setTimeout(() => h.classList.remove('show'), 6000); }
+function vhint() { const h = $('#vhint'); if (!h) return; h.innerHTML = planOn ? (planDrawOn ? drawHint() : 'Drag a person, light or set piece to move it · tap to select · the camera cone is the shot') : engine.view === 'shot' ? 'Drag to orbit · right-drag pans · wheel dollies · tap someone to select · <b>V</b> stage view' : 'Click to select · drag the gizmo · <b>M</b> move · <b>R</b> rotate · <b>S</b> scale · <b>V</b> shot view'; h.classList.add('show'); clearTimeout(vhint.t); vhint.t = setTimeout(() => h.classList.remove('show'), 6000); }
 $('#vShot').onclick = () => setView('shot'); $('#vStage').onclick = () => setView('stage'); $('#vPlan').onclick = () => setView('plan');
 
+$('#trFile').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const im = await readTraceFile(f), v = planView, [cx, cz] = v ? v.from(v.W / 2, v.H / 2) : [0, 0], wM = v ? v.W / v.s * .7 : 10, mpp = wM / im.w;
+    doc.trace = { src: im.src, w: im.w, h: im.h, mpp, x: +(cx - im.w * mpp / 2).toFixed(3), z: +(cz - im.h * mpp / 2).toFixed(3), opacity: .5 };
+    commit('Imported a floor plan'); drawTool = 'trace'; drawSt = { scale: [] }; planDirty = true; renderTools(); vhint(); toast('Floor plan in. Now set its scale: tap both ends of something you know the length of'); }
+  catch (err) { toast(err.message || String(err)); } });
+$('#tools').addEventListener('input', e => { if (e.target.id === 'trOp' && doc.trace) { doc.trace.opacity = +e.target.value; planDirty = true; } });
+$('#tools').addEventListener('change', e => { if (e.target.id === 'trOp' && doc.trace) commit('Floor plan opacity'); });
 function renderTools() {
   const t = $('#tools');
-  if (planOn) t.innerHTML = `<button data-a="plLabels" class="${planOpts.labels ? 'on' : ''}">Labels</button><button data-a="plThrow" class="${planOpts.throwOn ? 'on' : ''}">Light throw</button><button data-a="plCone" class="${planOpts.coneOn ? 'on' : ''}">Camera cone</button><button data-a="plFit" ${planUser ? '' : 'disabled'}>Fit</button><button data-a="plPng">PNG</button><button data-a="plPdf" class="pri">Plot sheet PDF</button>`;
+  if (planOn && planDrawOn) t.innerHTML = drawTool === 'trace' ? `<button data-a="trImport" class="${doc.trace ? '' : 'pri'}">${doc.trace ? 'Replace image' : 'Import floor plan'}</button>${doc.trace ? `<button data-a="trScale" class="${drawSt.scale ? 'on' : ''}">Set scale</button><button data-a="trMove" class="${drawSt.trMove ? 'on' : ''}">Move</button><label class="trop" title="How strongly the floor plan shows">Show <input type="range" id="trOp" min=".1" max="1" step=".05" value="${doc.trace.opacity ?? .5}"></label><button data-a="trRm">Remove</button>` : ''}<button data-a="drBack">Back</button>`
+    : ['wall', 'room', 'door', 'window'].map(k => `<button data-a="drTool" data-k="${k}" class="${drawTool === k ? 'on' : ''}">${{ wall: 'Wall', room: 'Room', door: 'Door', window: 'Window' }[k]}</button>`).join('') + `<button data-a="drTrace">Floor plan…</button><button data-a="drDone" class="pri">Done</button>`;
+  else if (planOn) t.innerHTML = `<button data-a="plDraw">Draw</button><button data-a="plLabels" class="${planOpts.labels ? 'on' : ''}">Labels</button><button data-a="plThrow" class="${planOpts.throwOn ? 'on' : ''}">Light throw</button><button data-a="plCone" class="${planOpts.coneOn ? 'on' : ''}">Camera cone</button><button data-a="plFit" ${planUser ? '' : 'disabled'}>Fit</button><button data-a="plPng">PNG</button><button data-a="plPdf" class="pri">Plot sheet PDF</button>`;
   else if (engine.view === 'shot') t.innerHTML = `<button data-a="thirds" class="${$('#thirds').classList.contains('on') ? 'on' : ''}">Thirds</button><button data-a="saveShot" class="pri">Save shot</button><button data-a="anim">Moving shot</button><button data-a="passes">Passes</button><button data-a="toStage">Block in stage view</button>`;
   else t.innerHTML = ['translate', 'rotate', 'scale'].map(m => `<button data-a="mode" data-m="${m}" class="${tc.getMode() === m ? 'on' : ''}">${{ translate: 'Move', rotate: 'Rotate', scale: 'Scale' }[m]}<kbd>${{ translate: 'M', rotate: 'R', scale: 'S' }[m]}</kbd></button>`).join('') + `<button data-a="anim">Moving shot</button><button data-a="dup">Duplicate</button><button data-a="del">Delete</button><button data-a="camHere" title="Put the shot camera where this view is">Shot camera ← this view</button>`;
 }
@@ -145,6 +194,15 @@ $('#tools').addEventListener('click', e => { const b = e.target.closest('button'
   if (a === 'dup') duplicate(); if (a === 'del') del();
   if (a === 'plLabels' || a === 'plThrow' || a === 'plCone') { const k = { plLabels: 'labels', plThrow: 'throwOn', plCone: 'coneOn' }[a]; planOpts[k] = !planOpts[k]; planDirty = true; renderTools(); }
   if (a === 'plFit') { planUser = null; planDirty = true; renderTools(); }
+  if (a === 'plDraw') { planDrawOn = true; drawTool = 'wall'; drawReset(); }
+  if (a === 'drTool') { drawTool = b.dataset.k; drawReset(); }
+  if (a === 'drDone') { planDrawOn = false; drawTool = null; drawReset(); }
+  if (a === 'drTrace') { drawTool = 'trace'; drawReset(); if (!doc.trace) $('#trFile').click(); }
+  if (a === 'drBack') { drawTool = 'wall'; drawReset(); }
+  if (a === 'trImport') $('#trFile').click();
+  if (a === 'trScale') { drawSt.scale = drawSt.scale ? null : []; drawSt.trMove = false; renderTools(); vhint(); }
+  if (a === 'trMove') { drawSt.trMove = !drawSt.trMove; drawSt.scale = null; renderTools(); vhint(); }
+  if (a === 'trRm') { delete doc.trace; commit('Removed the floor plan'); drawReset(); }
   if (a === 'plPng') exportPlanPNG(); if (a === 'plPdf') exportPlotSheet(b);
   if (a === 'camHere') { doc.cam.pos = engine.editCam.position.toArray(); doc.cam.target = orbitEdit.target.toArray(); syncOrbit(); engine.applyLook(); commit(); setView('shot'); toast('Shot camera moved to the stage view'); } });
 
@@ -573,21 +631,22 @@ function renderPlan() { planDirty = false; const cv = $('#planCv'), r = cv.getBo
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   const cam = camInfo(), shapes = locShapes(); if (planUser) planView = planMake(planUser.s, planUser.ox, planUser.oz, W, H); else if (!planDrag || !planView || planView.W !== W || planView.H !== H) { const tb = $('#tools').offsetHeight + 16, f = planFit(planBounds(doc, cam, shapes), W, Math.max(120, H - tb), narrow() ? 28 : 56); planView = planMake(f.s, f.ox, f.oz, W, H); }  // keep the plan clear of the tool bar
   if (!planShapes) planDirty = true;
-  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawPlan(ctx, doc, { view: planView, cam, shapes, selected: engine.selected, lens: lensShort(), ...planOpts, font: getComputedStyle(document.body).fontFamily, mono: '"Google Sans Code", ui-monospace, monospace' });
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawPlan(ctx, doc, { view: planView, cam, shapes, selected: engine.selected, lens: lensShort(), ...planOpts, trace: traceOpts(), font: getComputedStyle(document.body).fontFamily, mono: '"Google Sans Code", ui-monospace, monospace' }); if (planDrawOn) drawOverlay(ctx);
   $('#planLegend').innerHTML = doc.people.length ? '<b>Cast</b>' + doc.people.map((p, i) => `<span><i>${i + 1}</i>${esc(p.name)} · ${esc(CH.poseLabel(p))}</span>`).join('') : '<span>No cast yet</span>';
   $('#hudL').innerHTML = `<b>Plan</b> · 1 m grid · ${doc.people.length} cast · ${doc.objects.filter(o => isLight(o.type)).length} lights`; }
 { const cv = $('#planCv'); const pt = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   cv.addEventListener('pointerdown', e => { if (!planView) return; const [px, py] = pt(e); planPts.set(e.pointerId, [px, py]); cv.setPointerCapture(e.pointerId);
     if (planPts.size === 2) { planDrag = null; const [a, b] = [...planPts.values()]; planPan = { pinch: Math.hypot(a[0] - b[0], a[1] - b[1]), mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], v: { ...planView } }; return; }
+    if (planDrawOn && drawDown(px, py)) return;
     const id = planHit(doc, planView, px, py); if (!id) { planPan = { x: px, y: py, v: { ...planView }, moved: false }; return; } select(id, true); planDirty = true;
     const d = engine.find(id), [x, z] = planView.from(px, py), at = d.age ? [d.pos[0], d.pos[1]] : [d.pos[0], d.pos[2]]; planDrag = { id, off: [at[0] - x, at[1] - z], moved: false }; });
-  cv.addEventListener('pointermove', e => { if (planPts.has(e.pointerId)) planPts.set(e.pointerId, pt(e));
+  cv.addEventListener('pointermove', e => { if (planPts.has(e.pointerId)) planPts.set(e.pointerId, pt(e)); if (planDrawOn && !planPan && planView) { const [mx, my] = pt(e); if (drawMove(mx, my)) return; }
     if (planPan) { const P = planPan; if (P.pinch && planPts.size === 2) { const [a, b] = [...planPts.values()], f = Math.hypot(a[0] - b[0], a[1] - b[1]) / P.pinch, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = Math.min(400, Math.max(2, P.v.s * f)), k = s / P.v.s;
         planUser = { s, ox: m[0] - (P.mid[0] - P.v.ox) * k, oz: m[1] - (P.mid[1] - P.v.oz) * k }; planDirty = true; }
       else if (!P.pinch) { const [px, py] = pt(e); if (Math.hypot(px - P.x, py - P.y) > 4) P.moved = true; if (P.moved) { planUser = { s: P.v.s, ox: P.v.ox + px - P.x, oz: P.v.oz + py - P.y }; planDirty = true; } } return; }
     if (!planDrag) return; const [px, py] = pt(e), [x, z] = planView.from(px, py), d = engine.find(planDrag.id), g = engine.ents.get(planDrag.id); if (!d) return;
     const nx = +(x + planDrag.off[0]).toFixed(3), nz = +(z + planDrag.off[1]).toFixed(3); if (d.age) d.pos = [nx, nz]; else { d.pos[0] = nx; d.pos[2] = nz; } if (g) { g.position.x = nx; g.position.z = nz; } planDrag.moved = true; planDirty = true; });
-  const end = (e) => { planPts.delete(e.pointerId); if (planPan) { if (!planPan.moved && !planPan.pinch) select(null, true); if (planPts.size < 2) planPan = null; planDirty = true; return; } if (!planDrag) return; const d = engine.find(planDrag.id); if (planDrag.moved && d) { engine.applyLook(); commit(`Moved ${d.age ? d.name : (d.label || KIT[d.type].label)} in plan`); renderInspector(); hudSoon(); } planDrag = null; planDirty = true; };
+  const end = (e) => { planPts.delete(e.pointerId); if (planDrawOn && drawUp()) return; if (planPan) { if (!planPan.moved && !planPan.pinch) select(null, true); if (planPts.size < 2) planPan = null; planDirty = true; return; } if (!planDrag) return; const d = engine.find(planDrag.id); if (planDrag.moved && d) { engine.applyLook(); commit(`Moved ${d.age ? d.name : (d.label || KIT[d.type].label)} in plan`); renderInspector(); hudSoon(); } planDrag = null; planDirty = true; };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('wheel', e => { if (!planView) return; e.preventDefault(); const [px, py] = pt(e), v = planView, s = Math.min(400, Math.max(2, v.s * Math.exp(-e.deltaY * .0015))), k = s / v.s; planUser = { s, ox: px - (px - v.ox) * k, oz: py - (py - v.oz) * k }; planDirty = true; renderTools(); }, { passive: false }); }
 async function exportPlanPNG() { const cv = document.createElement('canvas'); cv.width = 2400; cv.height = 1600; const cam = camInfo();
@@ -639,6 +698,7 @@ function placeThirds() { const th = $('#thirds'), vp = engine.vp; if (!vp) retur
   th.style.left = vp.x * k + 'px'; th.style.width = vp.w * k + 'px'; th.style.top = (cv.height - vp.y - vp.h) * k + 'px'; th.style.height = vp.h * k + 'px';
   const [a, b, c, d] = th.children; a.style.cssText = 'left:33.33%;top:0;bottom:0;width:1px'; b.style.cssText = 'left:66.66%;top:0;bottom:0;width:1px'; c.style.cssText = 'top:33.33%;left:0;right:0;height:1px'; d.style.cssText = 'top:66.66%;left:0;right:0;height:1px'; }
 addEventListener('keydown', e => { const ae = document.activeElement, tag = ae?.tagName, k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (planOn && planDrawOn && k === 'escape' && tag !== 'INPUT') { if (drawSt.chain || drawSt.rect || drawSt.scale) { drawSt.chain = null; drawSt.rect = null; drawSt.scale = null; planDirty = true; renderTools(); vhint(); } else { planDrawOn = false; drawTool = null; drawReset(); } e.preventDefault(); return; }
   const typing = tag === 'TEXTAREA' || ae?.isContentEditable || (tag === 'INPUT' && !/^(range|checkbox|radio|button|color)$/.test(ae.type));
   if (typing) return;   // text fields keep their own keys; sliders, ticks and menus still get Ctrl+Z / Ctrl+Y
   if ((tag === 'SELECT' || tag === 'INPUT') && !mod && k !== 'escape') return;
@@ -863,5 +923,5 @@ addEventListener('popstate', () => {
     if (e && e[1]()) { e[2](); queueMicrotask(backSync); } else AppP.exitApp(); }); }
 new MutationObserver(backSoon).observe(document.body, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true });
 setMode((() => { try { return localStorage.getItem('lukuluku-mode'); } catch (_) { return null; } })() || 'set'); vhint();
-if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, checks: () => { hud(); return lastChecks; }, saveShot, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
+if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, checks: () => { hud(); return lastChecks; }, planTo: (x, z) => planView && planView.to(x, z), drawState: () => ({ planDrawOn, drawTool, drawSt }), saveShot, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
 }
