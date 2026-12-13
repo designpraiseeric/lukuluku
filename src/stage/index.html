@@ -215,6 +215,7 @@ body[data-mode="look"] .main{grid-template-columns:72px minmax(0,1fr) 360px}
 /* phones: found on the itel S688LN (360 × 800 points) */
 @media(max-width:400px){.brand{display:none}#preset{font-size:14px}}
 @media(max-width:1000px){header .sp{flex:0 0 0;min-width:0}}
+#tools .trop{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:0 6px}#tools .trop input{width:80px}
 @media(max-width:1000px){#tools [data-a="plLabels"],#tools [data-a="plThrow"],#tools [data-a="plCone"]{display:none}}
 @media(max-width:1000px) and (orientation:landscape) and (max-height:520px){
  header{height:48px}
@@ -300,6 +301,7 @@ body[data-mode="look"] .main{grid-template-columns:72px minmax(0,1fr) 360px}
     <button id="tlKey" class="pri">+ Key</button><button id="tlDel">− Key</button><button id="tlRec">Record</button><button id="tlClose" class="ico" aria-label="Close timeline">×</button>
    </div>
    <div class="tools" id="tools"></div>
+   <input type="file" id="trFile" accept="image/png,image/jpeg,image/webp" hidden>
   </section>
   <aside class="r" id="right">
    <div class="tabs" role="tablist" hidden><button data-t="insp" class="on">Selected</button><button data-t="cam">Camera &amp; look</button><button data-t="shots">Shots</button><button data-t="grade">Grade</button><button data-t="prompt">Prompt</button><button data-t="help">Help</button></div>
