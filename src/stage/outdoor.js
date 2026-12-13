@@ -79,6 +79,17 @@ function windowsTex(seed, cols, rows, wall, night, glass = '#2a3440') {
     g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < rows; y++) g.fillRect(0, y * rh, W, 2);
   });
 }
+/* water: a tileable ripple normal map (integer-frequency waves, so it tiles) and a soft colour-variation map */
+function waterNormalTex() { return canvasTex('waterN', 256, 256, (g, W) => {
+  const waves = [[3, 1, .9, .3], [-2, 3, .7, 1.9], [5, -2, .45, 4.1], [1, 6, .35, 2.7], [-7, -3, .25, .6], [9, 4, .18, 5.2], [-4, 11, .12, 3.3]];
+  const h = (x, y) => { let v = 0; for (const [a, b, amp, ph] of waves) v += amp * Math.sin(2 * Math.PI * (a * x + b * y) / W + ph); return v; };
+  const img = g.createImageData(W, W), d = img.data, k = 1.6;
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const dx = (h(x + 1, y) - h(x - 1, y)) * k, dy = (h(x, y + 1) - h(x, y - 1)) * k, n = Math.hypot(dx, dy, 1), i = (y * W + x) * 4;
+    d[i] = (-dx / n * .5 + .5) * 255; d[i + 1] = (-dy / n * .5 + .5) * 255; d[i + 2] = (1 / n * .5 + .5) * 255; d[i + 3] = 255; }
+  g.putImageData(img, 0, 0); }); }
+function waterColourTex(color) { return canvasTex('waterC' + color, 256, 256, (g, W) => { const nz = noise2(21); const c = new THREE.Color(color); const img = g.createImageData(W, W), d = img.data;
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const v = .82 + .36 * nz(x / 48, y / 48, 4, .55), i = (y * W + x) * 4; d[i] = Math.min(255, c.r * 255 * v); d[i + 1] = Math.min(255, c.g * 255 * v); d[i + 2] = Math.min(255, c.b * 255 * v); d[i + 3] = 255; }
+  g.putImageData(img, 0, 0); }); }
 function silhouetteTex(kind, seed, color, night) {   // far backdrops: skyline or mountain ridges, alpha cut out
   return canvasTex(`sil${kind}${seed}${color}${night}`, 2048, 512, (g, W, H) => {
     g.clearRect(0, 0, W, H); const r = rnd(seed); g.fillStyle = color;
@@ -105,7 +116,11 @@ export function buildOutdoor(T, g, o, H) {
   switch (T) {
     case 'ground': case 'sand': case 'grass': {
       const kind = T === 'ground' ? (opt.surface || 'dirt') : T; plane(w, d, surfaceMat(kind, o.color, w, d, kind === 'grass' ? 3 : 6), .001); break; }
-    case 'water': { const m = plane(w, d, new THREE.MeshStandardMaterial({ color: o.color, roughness: .08, metalness: .55 }), .002); m.receiveShadow = true; break; }
+    case 'water': {   // rippled surface: the normal map scrolls (engine.updatePeople), so lights and the sun glint and move on it
+      const nrm = waterNormalTex().clone(); nrm.colorSpace = THREE.NoColorSpace; nrm.needsUpdate = true; nrm.repeat.set(Math.max(1, w / 28), Math.max(1, d / 28));
+      const col = waterColourTex(o.color).clone(); col.needsUpdate = true; col.repeat.set(Math.max(1, w / 60), Math.max(1, d / 60));
+      const m = plane(w, d, new THREE.MeshStandardMaterial({ color: '#ffffff', map: col, normalMap: nrm, normalScale: new THREE.Vector2(.3, .3), roughness: .22, metalness: .3 }), .002); m.receiveShadow = true;
+      g.userData.water = nrm; g.userData.waterMat = m.material; break; }
     case 'road': case 'highway': {
       const lanes = opt.lanes || (T === 'road' ? 2 : 3); const asph = surfaceMat('asphalt', o.color, w, d, 6);
       B(g, w, h, d, asph, 0, h / 2, 0).castShadow = false;
@@ -150,13 +165,26 @@ export function buildOutdoor(T, g, o, H) {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.setIndex([0, 2, 1, 0, 3, 2, 4, 3, 0, 1, 2, 5, 4, 5, 2, 4, 2, 3, 0, 1, 5, 0, 5, 4]); geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, std(o.color, .9)); m.material.side = THREE.DoubleSide; m.castShadow = m.receiveShadow = true; g.add(m); break; }
     case 'building': case 'tower': {
-      const floors = opt.floors || Math.max(1, Math.round(h / 3.2)), tall = T === 'tower';
-      const mat = (face) => new THREE.MeshStandardMaterial({ map: windowsTex((o.seed || 3) + face, Math.max(2, Math.round((face % 2 ? d : w) / (tall ? 3 : 3.5))), floors, o.color, night, tall ? '#3a4c5c' : '#2e3338'),
-        emissiveMap: night ? windowsTex((o.seed || 3) + face, Math.max(2, Math.round((face % 2 ? d : w) / (tall ? 3 : 3.5))), floors, '#000000', true, '#000000') : null, emissive: night ? new THREE.Color('#ffffff') : new THREE.Color(0), emissiveIntensity: night ? 1.4 : 0, roughness: tall ? .35 : .85, metalness: tall ? .3 : 0 });
-      const geo = new THREE.BoxGeometry(w, h, d); const roof = std(o.color, .9);
-      const m = new THREE.Mesh(geo, [mat(1), mat(3), roof, roof, mat(0), mat(2)]); m.position.y = h / 2; m.castShadow = m.receiveShadow = true; g.add(m);
-      if (!tall) { B(g, w + .3, .25, d + .3, std('#b8ae98', .9), 0, h + .12, 0); B(g, w * .4, .12, 1.4, std('#8a8070', .9), w * .15, 3.3, d / 2 + .7); B(g, w * .4, 1, .08, std('#6b6f73', .5, .5), w * .15, 3.9, d / 2 + 1.38); }
-      else { B(g, w * .6, 4, d * .6, std('#6d7680', .6), 0, h + 2, 0); }
+      const floors = opt.floors || Math.max(1, Math.round(h / 3.2)), tall = T === 'tower', R = rnd((o.seed || 3) * 31 + Math.round(w * 7 + d * 13)), fh = h / floors;
+      const winMat = (face, fw, nfl) => new THREE.MeshStandardMaterial({ map: windowsTex((o.seed || 3) + face, Math.max(2, Math.round(fw / (tall ? 3 : 3.5))), nfl, o.color, night, tall ? '#3a4c5c' : '#2e3338'),
+        emissiveMap: night ? windowsTex((o.seed || 3) + face, Math.max(2, Math.round(fw / (tall ? 3 : 3.5))), nfl, '#000000', true, '#000000') : null, emissive: night ? new THREE.Color('#ffffff') : new THREE.Color(0), emissiveIntensity: night ? 1.4 : 0, roughness: tall ? .35 : .85, metalness: tall ? .3 : 0 });
+      const roof = std(o.color, .9), trim = std(tall ? '#5d6670' : '#b8ae98', .85);
+      const block = (bw, bh, bd, y0, nfl, face0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), [winMat(face0 + 1, bd, nfl), winMat(face0 + 3, bd, nfl), roof, roof, winMat(face0, bw, nfl), winMat(face0 + 2, bw, nfl)]); m.position.y = y0 + bh / 2; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+      if (!tall) {   // a Lagos 2–3 storey block: floor ledges, parapet, black water tanks and a stair hut on the roof, AC units on the walls
+        block(w, h, d, 0, floors, 0);
+        for (let f = 1; f < floors; f++) B(g, w + .24, .16, d + .24, trim, 0, f * fh, 0);
+        B(g, w + .3, .25, d + .3, trim, 0, h + .12, 0); for (const s2 of [-1, 1]) { B(g, w + .3, .7, .14, trim, 0, h + .6, s2 * (d / 2 + .08)); B(g, .14, .7, d + .3, trim, s2 * (w / 2 + .08), h + .6, 0); }
+        B(g, w * .4, .12, 1.4, std('#8a8070', .9), w * .15, 3.3, d / 2 + .7); B(g, w * .4, 1, .08, std('#6b6f73', .5, .5), w * .15, 3.9, d / 2 + 1.38);
+        const tank = std('#141414', .55); const nt = 1 + Math.floor(R() * 2); for (let i = 0; i < nt; i++) { const tx = (R() - .5) * w * .6, tz = (R() - .5) * d * .6; Cy(g, .55, .6, 1.3, tank, tx, h + .25 + .65, tz); Cy(g, .2, .2, .12, tank, tx, h + 1.62, tz); B(g, 1.3, .25, 1.3, std('#7a7266', .9), tx, h + .25 + .12 - .12, tz); }
+        B(g, 2.2, 2.3, 2.4, std(o.color, .9), -w / 2 + 1.6, h + 1.15, -d / 2 + 1.7);
+        const ac = std('#d9d6cf', .6); for (let f = 1; f < floors; f++) for (let i = 0; i < 2; i++) if (R() < .55) { const fz = d / 2 + .25, x = (R() - .5) * (w - 1.5); B(g, .8, .55, .4, ac, x, f * fh + .55, fz); }
+        for (let i = 0; i < floors; i++) if (R() < .5) { const s2 = R() < .5 ? -1 : 1; B(g, .4, .55, .8, ac, s2 * (w / 2 + .2), i * fh + fh * .55, (R() - .5) * (d - 1.5)); }
+      } else {   // a tower in tiers: base, a stepped middle, a slimmer crown with a mast
+        const tiers = [[1, .62], [.86, .25], [.68, .13]]; let y = 0, f0 = 0;
+        tiers.forEach(([k, frac], i) => { const th = h * frac, nfl = Math.max(1, Math.round(floors * frac)); block(w * k, th, d * k, y, nfl, i * 4); B(g, w * k + .5, .5, d * k + .5, trim, 0, y + th, 0); y += th; f0 += nfl; });
+        B(g, w * .4, 3.2, d * .4, std('#6d7680', .6), 0, h + 1.6, 0); Cy(g, .12, .2, 14, std('#9aa0a6', .4, .7), 0, h + 3.2 + 7, 0);
+        if (night) { const red = new THREE.Mesh(new THREE.SphereGeometry(.35, 12, 8), new THREE.MeshStandardMaterial({ color: '#ff2a2a', emissive: '#ff2a2a', emissiveIntensity: 4 })); red.position.set(0, h + 3.2 + 14.2, 0); g.add(red); }
+      }
       break; }
     case 'rooftop': {   // slab at roof level (y = 0 is the roof surface) with parapet, tanks, AC units
       B(g, w, .3, d, surfaceMat('concrete', o.color, w, d, 3), 0, -.15, 0);
