@@ -502,6 +502,15 @@ async function saveShot(name, opts = {}) { const A = analyse(engine); const s = 
 async function saveSetup() { if (!doc.cams.length) return saveShot(); const back = doc.camId, setup = nextSetup(); let n = 0;
   for (const c of allCams(doc)) { switchCam(doc, c.id); engine.applyCam(); await saveShot(null, { setup, quiet: true }); n++; }
   switchCam(doc, back); syncOrbit(); await engine.applyLook(); commit(); renderShots(); renderCam(); showTab('shots'); toast(`Setup ${setup}: ${n} shots saved, one per camera`); }
+/* the shot list as CSV (opens in Excel, Google Sheets, Numbers): one row per saved shot */
+function shotCSV() { const q = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const head = ['Shot', 'Setup', 'Camera', 'Description', 'Size', 'Subject', 'Focus on', 'Lens', 'Focal length (mm)', 'Stop', 'Body', 'ISO', 'Shutter', 'ND', 'Camera height (m)', 'Movement', 'Lighting', 'Colour', 'Aspect', 'Action / dialogue'];
+  const rows = doc.shots.map((s, i) => { const c = s.cam, O = OPTICS[c.O] || OPTICS.O1, B = bodyOf(c), e = exposureOf(c, O.N), subj = doc.people.find(p => p.id === s.mainId)?.name || '';
+    const move = s.anim && s.anim.keys?.length > 1 ? `${s.anim.keys.length} keys over ${s.anim.dur || 5}s` : 'Static';
+    return [shotTag(s) || String(i + 1), s.setup || '', s.camId || 'A', s.name, s.code || '', subj, c.focus || '', CAT.optics[c.O]?.name || c.O, O.f, 'T' + (c.N || O.N), B ? B.name : '', B ? e.iso : '', B ? `${e.angle}° at ${e.fps} fps (${shutterLabel(e)})` : '', B && e.nd ? e.nd.toFixed(1) : '',
+      (+c.pos[1]).toFixed(2), move, `${s.look.L} ${CAT.lighting[s.look.L]?.short || ''}`.trim(), CAT.color[s.look.C]?.short || s.look.C, CAT.aspect[s.look.A]?.short || s.look.A, s.note || ''].map(q).join(','); });
+  return '\ufeff' + [head.map(q).join(','), ...rows].join('\r\n') + '\r\n'; }
+function exportShotCSV() { if (!doc.shots.length) return toast('Save a shot first'); dl(`${fileBase('shotlist')}.csv`, new Blob([shotCSV()], { type: 'text/csv;charset=utf-8' })); toast(`Shot list: ${doc.shots.length} shots as CSV`); }
 const shotTag = (s) => s.setup ? `${s.setup}${s.camId || 'A'}` : '';
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 function renderShots() {
@@ -513,12 +522,13 @@ function renderShots() {
     <div class="btns" style="margin:6px 0">${doc.people.map(p => `<button data-cov="${esc(p.name)}" class="${sel.has(p.name) ? 'on' : ''}">${esc(p.name)}</button>`).join('')}</div>
     <button data-s="cov">Generate coverage</button></div>
     <div class="sec" id="shotList">${doc.shots.map((s, i) => `<div class="shot ${shotOn === s.id ? 'on' : ''}" data-id="${s.id}"><img alt="" src="${thumbs.get(s.id) || ''}"><div><b>${shotTag(s) ? `<span class="code">${shotTag(s)}</span> ` : `${i + 1}. `}${esc(s.name)}</b><small>${esc(specLine(s))}</small><input type="text" data-note="${s.id}" value="${esc(s.note || '')}" placeholder="Action / dialogue" style="min-height:28px;font-size:12px;margin-top:3px"><div class="act"><button data-go="${s.id}">Go</button><button data-upd="${s.id}" title="Replace with the current camera and look">Update</button><button data-up="${s.id}" aria-label="Move up">↑</button><button data-dn="${s.id}" aria-label="Move down">↓</button><button data-rm="${s.id}" aria-label="Delete">✕</button></div></div></div>`).join('') || '<div class="note">No shots yet. Frame something in Shot view and press Save shot, or generate coverage.</div>'}</div>
-    <div class="sec"><h2>Export</h2><div class="btns"><button data-s="pdf" ${doc.shots.length ? '' : 'disabled'}>Storyboard PDF</button><button data-s="packAll" ${doc.shots.length ? '' : 'disabled'}>All shot packs (.zip)</button><button data-s="copyAll" ${doc.shots.length ? '' : 'disabled'}>Copy all prompts</button></div><div class="note" id="expNote"></div></div>`;
+    <div class="sec"><h2>Export</h2><div class="btns"><button data-s="pdf" ${doc.shots.length ? '' : 'disabled'}>Storyboard PDF</button><button data-s="packAll" ${doc.shots.length ? '' : 'disabled'}>All shot packs (.zip)</button><button data-s="copyAll" ${doc.shots.length ? '' : 'disabled'}>Copy all prompts</button><button data-s="csv" ${doc.shots.length ? '' : 'disabled'}>Shot list CSV</button></div><div class="note" id="expNote"></div></div>`;
   for (const s of doc.shots) if (!thumbs.has(s.id)) thumb(s).then(u => { const im = document.querySelector(`.shot[data-id="${s.id}"] img`); if (im) im.src = u; });
 }
 let covSel = [], shotOn = null;
 $('#p-shots').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; const D = b.dataset;
   if (D.s === 'save') saveShot();
+  if (D.s === 'csv') exportShotCSV();
   if (D.cov) { const cur = new Set(covSel.length ? covSel : doc.people.slice(0, 2).map(p => p.name)); cur.has(D.cov) ? cur.delete(D.cov) : cur.add(D.cov); covSel = [...cur].slice(-2); renderShots(); }
   if (D.s === 'cov') { const names = covSel.length ? covSel : doc.people.slice(0, 2).map(p => p.name); const list = coverage(engine, names); if (!list.length) return toast('Add a person first');
     const fp = engine.focusPerson(); const lock = doc.look.rigFrom ? {} : { rigFrom: engine.shotCam.position.toArray(), rigAt: fp?.name || names[0], rigTarget: [...doc.cam.target] };
@@ -877,7 +887,7 @@ const palette = initPalette({ items: () => {
   const it = [], add = (group, label, run, o = {}) => it.push({ group, label, run, ...o });
   for (const [m, l] of [['set', 'Set'], ['cast', 'Cast'], ['light', 'Light'], ['camera', 'Camera'], ['look', 'Look'], ['prompt', 'Prompt']]) add('Go to', l + ' mode', () => setMode(m), { top: 1 });
   add('Go to', 'Shot view', () => setView('shot'), { top: 1, keys: 'V' }); add('Go to', 'Stage view', () => setView('stage'), { top: 1, keys: 'V' }); add('Go to', 'Plan view', () => setView('plan'), { top: 1 });
-  add('Actions', 'Save shot', () => saveShot(), { top: 1 }); add('Actions', 'Add a camera (B, C…)', () => { setMode('camera'); const id = addCam(doc); if (id) { switchCam(doc, id); camSwitched(`Camera ${id} added and live`); } }); add('Actions', 'Save setup (one shot per camera)', () => saveSetup()); add('Actions', 'Add a person', () => { setMode('cast'); $('#addPerson').click(); }, { top: 1 }); add('Actions', 'Plot sheet PDF', () => exportPlotSheet(), { top: 1 });
+  add('Actions', 'Save shot', () => saveShot(), { top: 1 }); add('Actions', 'Shot list CSV', () => exportShotCSV()); add('Actions', 'Add a camera (B, C…)', () => { setMode('camera'); const id = addCam(doc); if (id) { switchCam(doc, id); camSwitched(`Camera ${id} added and live`); } }); add('Actions', 'Save setup (one shot per camera)', () => saveSetup()); add('Actions', 'Add a person', () => { setMode('cast'); $('#addPerson').click(); }, { top: 1 }); add('Actions', 'Plot sheet PDF', () => exportPlotSheet(), { top: 1 });
   add('Actions', 'Copy the prompt for this shot', () => { setMode('prompt'); setTimeout(() => $('#pCopy')?.click(), 30); }, { top: 1 }); add('Actions', 'Plan PNG', () => exportPlanPNG()); add('Actions', 'Moving shot timeline', () => tlOpen(true));
   add('Actions', 'Thirds guide on / off', () => { $('#thirds').classList.toggle('on'); placeThirds(); renderTools(); }); add('Actions', 'Undo', () => undo(), { keys: 'Ctrl Z' }); add('Actions', 'Redo', () => redo(), { keys: 'Ctrl ⇧ Z' }); add('Actions', 'History', () => $('#histBtn').click(), { keys: 'Ctrl H' });
   add('Actions', doc.realPeople !== false ? 'Switch to blocking figures' : 'Switch to realistic people', () => setReal(doc.realPeople === false));
@@ -923,5 +933,5 @@ addEventListener('popstate', () => {
     if (e && e[1]()) { e[2](); queueMicrotask(backSync); } else AppP.exitApp(); }); }
 new MutationObserver(backSoon).observe(document.body, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true });
 setMode((() => { try { return localStorage.getItem('lukuluku-mode'); } catch (_) { return null; } })() || 'set'); vhint();
-if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, checks: () => { hud(); return lastChecks; }, planTo: (x, z) => planView && planView.to(x, z), drawState: () => ({ planDrawOn, drawTool, drawSt }), saveShot, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
+if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, checks: () => { hud(); return lastChecks; }, shotCSV: () => shotCSV(), planTo: (x, z) => planView && planView.to(x, z), drawState: () => ({ planDrawOn, drawTool, drawSt }), saveShot, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
 }
