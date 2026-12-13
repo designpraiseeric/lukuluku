@@ -10,8 +10,9 @@ import { PoseEditor, HANDS } from './poseedit.js';
 import { initLookPanel } from './lookpanel.js';
 import { initHelp, HELP } from './help.js';
 import { initPalette, startScreen } from './palette.js';
-import { draw as drawPlan, fit as planFit, bounds as planBounds, hit as planHit, plotSheetPDF } from './plan.js';
-let planOn = false, planDirty = true, planView = null, planDrag = null; const planOpts = { labels: true, throwOn: true, coneOn: true }; // Plan view state
+import { draw as drawPlan, fit as planFit, view as planMake, bounds as planBounds, hit as planHit, plotSheetPDF } from './plan.js';
+import { LOCATION_KIT } from './locations.js';
+let planOn = false, planDirty = true, planView = null, planDrag = null, planUser = null, planPan = null, planShapes = null; const planPts = new Map(); const planOpts = { labels: true, throwOn: true, coneOn: true }; // Plan view state
 let mode = 'set', helpOpen = false; // current mode (Set, Cast, Light, Camera, Look, Prompt) and whether the manual is showing
 import { SHOT, NAMED, shotPlacement } from './shotcomp.js';
 import { captureKey, addKey, applyAt, recordAnimatic } from './anim.js';
@@ -37,7 +38,7 @@ function newDoc(key) {
     cam: { pos: P.cam.pos ? [...P.cam.pos] : [0, 1.5, 3], target: P.cam.target ? [...P.cam.target] : [0, 1.4, 0], O: P.cam.O, N: null, focus: null, focusDist: null, roll: 0, note: '', frameSpec: P.cam.frame ? clone(P.cam) : null },
     look: Object.assign({ L: 'L7', H: 'H0', C: 'C1', K: 'K0', D: 'D0', M: 'M0', A: '2.39', exp: 0 }, P.look), shots: [] };
 }
-function setDoc(d, keepHist) { if (pose.on) { pose.stop(); tc.enabled = engine.view === 'stage'; } doc = d; doc.look.G = ensureGradeShape(doc.look.G); engine.load(doc); if (lookPanel) lookPanel.sync(); if (typeof realBtns === "function") realBtns();
+function setDoc(d, keepHist) { planUser = null; planShapes = null; if (pose.on) { pose.stop(); tc.enabled = engine.view === 'stage'; } doc = d; doc.look.G = ensureGradeShape(doc.look.G); engine.load(doc); if (lookPanel) lookPanel.sync(); if (typeof realBtns === "function") realBtns();
   if (doc.cam.frameSpec) { const f = doc.cam.frameSpec; const r = frameCam(engine, f.frame, f.size, f.O, f.az || 0, f.el || 0); if (r) Object.assign(doc.cam, r); doc.cam.frameSpec = null; engine.applyLook(); } syncOrbit(); renderAll(); if (!keepHist) { HIST.u = []; HIST.r = []; HIST.last = JSON.stringify(doc); } histBtns(); attachGizmo(); if (typeof tlRender === 'function') { if (!doc.anim) tlIsOpen = false; tlRender(); } }
 
 /* ---------------- history + autosave ---------------- */
@@ -129,7 +130,7 @@ $('#vShot').onclick = () => setView('shot'); $('#vStage').onclick = () => setVie
 
 function renderTools() {
   const t = $('#tools');
-  if (planOn) t.innerHTML = `<button data-a="plLabels" class="${planOpts.labels ? 'on' : ''}">Labels</button><button data-a="plThrow" class="${planOpts.throwOn ? 'on' : ''}">Light throw</button><button data-a="plCone" class="${planOpts.coneOn ? 'on' : ''}">Camera cone</button><button data-a="plPng">PNG</button><button data-a="plPdf" class="pri">Plot sheet PDF</button>`;
+  if (planOn) t.innerHTML = `<button data-a="plLabels" class="${planOpts.labels ? 'on' : ''}">Labels</button><button data-a="plThrow" class="${planOpts.throwOn ? 'on' : ''}">Light throw</button><button data-a="plCone" class="${planOpts.coneOn ? 'on' : ''}">Camera cone</button><button data-a="plFit" ${planUser ? '' : 'disabled'}>Fit</button><button data-a="plPng">PNG</button><button data-a="plPdf" class="pri">Plot sheet PDF</button>`;
   else if (engine.view === 'shot') t.innerHTML = `<button data-a="thirds" class="${$('#thirds').classList.contains('on') ? 'on' : ''}">Thirds</button><button data-a="saveShot" class="pri">Save shot</button><button data-a="anim">Moving shot</button><button data-a="passes">Passes</button><button data-a="toStage">Block in stage view</button>`;
   else t.innerHTML = ['translate', 'rotate', 'scale'].map(m => `<button data-a="mode" data-m="${m}" class="${tc.getMode() === m ? 'on' : ''}">${{ translate: 'Move', rotate: 'Rotate', scale: 'Scale' }[m]}<kbd>${{ translate: 'M', rotate: 'R', scale: 'S' }[m]}</kbd></button>`).join('') + `<button data-a="anim">Moving shot</button><button data-a="dup">Duplicate</button><button data-a="del">Delete</button><button data-a="camHere" title="Put the shot camera where this view is">Shot camera ← this view</button>`;
 }
@@ -139,12 +140,13 @@ $('#tools').addEventListener('click', e => { const b = e.target.closest('button'
   if (a === 'mode') { tc.setMode(b.dataset.m); attachGizmo(); renderTools(); }
   if (a === 'dup') duplicate(); if (a === 'del') del();
   if (a === 'plLabels' || a === 'plThrow' || a === 'plCone') { const k = { plLabels: 'labels', plThrow: 'throwOn', plCone: 'coneOn' }[a]; planOpts[k] = !planOpts[k]; planDirty = true; renderTools(); }
+  if (a === 'plFit') { planUser = null; planDirty = true; renderTools(); }
   if (a === 'plPng') exportPlanPNG(); if (a === 'plPdf') exportPlotSheet(b);
   if (a === 'camHere') { doc.cam.pos = engine.editCam.position.toArray(); doc.cam.target = orbitEdit.target.toArray(); syncOrbit(); engine.applyLook(); commit(); setView('shot'); toast('Shot camera moved to the stage view'); } });
 
 /* ---------------- lists ---------------- */
 function renderLists() {
-  planDirty = true;
+  planDirty = true; planShapes = null;
   { const nL = doc.objects.filter(o => isLight(o.type)).length, nP = doc.people.length, s = engine.find(engine.selected); $('#stCount').textContent = `${nP} ${nP === 1 ? 'person' : 'people'} · ${doc.objects.length - nL} set pieces · ${nL} ${nL === 1 ? 'light' : 'lights'}`; $('#stSel').innerHTML = s ? 'Selected: <b>' + esc(s.age ? s.name : (s.label || KIT[s.type]?.label || '')) + '</b>' : 'Nothing selected'; }
   $('#castList').innerHTML = doc.people.map(p => `<div class="it ${engine.selected === p.id ? 'on' : ''}" data-id="${p.id}" tabindex="0"><span class="sw" style="background:${CH.SKIN.find(s => s.id === p.skin)?.hex}"></span>${esc(p.name)}<small>${esc(CH.poseLabel(p))}</small></div>`).join('') || '<div class="note">No people yet.</div>';
   const lightRow = o => { const S = lightState(o); return `<div class="it ${engine.selected === o.id ? 'on' : ''}" data-id="${o.id}" tabindex="0"><span class="sw" style="background:${S.on ? '#' + (S.K ? kelvinRGB(S.K).getHexString() : new THREE.Color(KIT[o.type].light.color).getHexString()) : '#2c2c30'};border-radius:50%;box-shadow:${S.on ? '0 0 6px rgba(255,200,120,.7)' : 'none'}"></span>${esc(o.label || KIT[o.type].label)}<small>${S.film ? 'film light · ' : ''}${S.on ? 'on' : 'off'}</small><button class="lt" data-toggle="${o.id}" title="${S.on ? 'Switch off' : 'Switch on'}" aria-label="${S.on ? 'Switch off' : 'Switch on'}">${S.on ? '◉' : '○'}</button></div>`; };
@@ -515,27 +517,47 @@ let lookPanel = null;
 /* ---------------- Plan view: top-down plot, drag to move, plot sheet ---------------- */
 function camInfo() { const c = engine.shotCam; engine.applyCam(); const hfov = 2 * Math.atan(Math.tan(c.fov * D2R / 2) * c.aspect) / D2R; return { pos: doc.cam.pos, target: doc.cam.target, hfov }; }
 const lensShort = () => CAT.optics[doc.cam.O]?.short || '';
+/* location models: read walls, floors, openings and fittings from their meshes (world boxes), cached until the scene changes */
+function locShapes() { if (planShapes) return planShapes; const out = []; let pending = false; const B = new THREE.Box3();
+  for (const o of doc.objects) { if (!LOCATION_KIT[o.type]) continue; const g = engine.ents.get(o.id); if (!g) continue; g.updateMatrixWorld(true); let meshes = 0;
+    g.traverse((m) => { if (!m.isMesh || m.userData.selBox) return; meshes++; B.setFromObject(m); const w = B.max.x - B.min.x, d = B.max.z - B.min.z, h = B.max.y - B.min.y;
+      if (B.min.y > 2.2 || (w < .08 && d < .08) || w * d > 2500) return; const thin = Math.min(w, d) < .4;
+      const box = (pad) => { const px = Math.max(0, pad - w) / 2, pz = Math.max(0, pad - d) / 2; return [[B.min.x - px, B.min.z - pz], [B.max.x + px, B.min.z - pz], [B.max.x + px, B.max.z + pz], [B.min.x - px, B.max.z + pz]]; };
+      if (h < .15 && B.max.y < .2) out.push({ kind: 'floor', pts: box(0) });
+      else if (thin && h >= 1.8) out.push({ kind: 'wall', pts: box(.12) });
+      else if (thin && h >= .8 && Math.max(w, d) > .5) out.push({ kind: B.min.y > .3 ? 'window' : 'door', line: w > d ? [[B.min.x, (B.min.z + B.max.z) / 2], [B.max.x, (B.min.z + B.max.z) / 2]] : [[(B.min.x + B.max.x) / 2, B.min.z], [(B.min.x + B.max.x) / 2, B.max.z]] });
+      else if (h >= .25) out.push({ kind: 'piece', pts: box(0) }); });
+    if (meshes < 2) pending = true; }   // the model is still loading: try again next draw
+  if (!pending) planShapes = out; return out; }
 function renderPlan() { planDirty = false; const cv = $('#planCv'), r = cv.getBoundingClientRect(); if (!r.width) return; const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(r.width), H = Math.round(r.height);
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
-  const cam = camInfo(); if (!planDrag || !planView || planView.W !== W || planView.H !== H) planView = planFit(planBounds(doc, cam), W, H, narrow() ? 36 : 64);
-  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawPlan(ctx, doc, { view: planView, cam, selected: engine.selected, lens: lensShort(), ...planOpts, font: getComputedStyle(document.body).fontFamily, mono: '"Google Sans Code", ui-monospace, monospace' });
+  const cam = camInfo(), shapes = locShapes(); if (planUser) planView = planMake(planUser.s, planUser.ox, planUser.oz, W, H); else if (!planDrag || !planView || planView.W !== W || planView.H !== H) { const tb = $('#tools').offsetHeight + 16, f = planFit(planBounds(doc, cam, shapes), W, Math.max(120, H - tb), narrow() ? 28 : 56); planView = planMake(f.s, f.ox, f.oz, W, H); }  // keep the plan clear of the tool bar
+  if (!planShapes) planDirty = true;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawPlan(ctx, doc, { view: planView, cam, shapes, selected: engine.selected, lens: lensShort(), ...planOpts, font: getComputedStyle(document.body).fontFamily, mono: '"Google Sans Code", ui-monospace, monospace' });
   $('#planLegend').innerHTML = doc.people.length ? '<b>Cast</b>' + doc.people.map((p, i) => `<span><i>${i + 1}</i>${esc(p.name)} · ${esc(CH.poseLabel(p))}</span>`).join('') : '<span>No cast yet</span>';
   $('#hudL').innerHTML = `<b>Plan</b> · 1 m grid · ${doc.people.length} cast · ${doc.objects.filter(o => isLight(o.type)).length} lights`; }
 { const cv = $('#planCv'); const pt = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  cv.addEventListener('pointerdown', e => { if (!planView) return; const [px, py] = pt(e), id = planHit(doc, planView, px, py); select(id, true); planDirty = true; if (!id) return;
-    const d = engine.find(id), [x, z] = planView.from(px, py), at = d.age ? [d.pos[0], d.pos[1]] : [d.pos[0], d.pos[2]]; planDrag = { id, off: [at[0] - x, at[1] - z], moved: false }; cv.setPointerCapture(e.pointerId); });
-  cv.addEventListener('pointermove', e => { if (!planDrag) return; const [px, py] = pt(e), [x, z] = planView.from(px, py), d = engine.find(planDrag.id), g = engine.ents.get(planDrag.id); if (!d) return;
+  cv.addEventListener('pointerdown', e => { if (!planView) return; const [px, py] = pt(e); planPts.set(e.pointerId, [px, py]); cv.setPointerCapture(e.pointerId);
+    if (planPts.size === 2) { planDrag = null; const [a, b] = [...planPts.values()]; planPan = { pinch: Math.hypot(a[0] - b[0], a[1] - b[1]), mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], v: { ...planView } }; return; }
+    const id = planHit(doc, planView, px, py); if (!id) { planPan = { x: px, y: py, v: { ...planView }, moved: false }; return; } select(id, true); planDirty = true;
+    const d = engine.find(id), [x, z] = planView.from(px, py), at = d.age ? [d.pos[0], d.pos[1]] : [d.pos[0], d.pos[2]]; planDrag = { id, off: [at[0] - x, at[1] - z], moved: false }; });
+  cv.addEventListener('pointermove', e => { if (planPts.has(e.pointerId)) planPts.set(e.pointerId, pt(e));
+    if (planPan) { const P = planPan; if (P.pinch && planPts.size === 2) { const [a, b] = [...planPts.values()], f = Math.hypot(a[0] - b[0], a[1] - b[1]) / P.pinch, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s = Math.min(400, Math.max(2, P.v.s * f)), k = s / P.v.s;
+        planUser = { s, ox: m[0] - (P.mid[0] - P.v.ox) * k, oz: m[1] - (P.mid[1] - P.v.oz) * k }; planDirty = true; }
+      else if (!P.pinch) { const [px, py] = pt(e); if (Math.hypot(px - P.x, py - P.y) > 4) P.moved = true; if (P.moved) { planUser = { s: P.v.s, ox: P.v.ox + px - P.x, oz: P.v.oz + py - P.y }; planDirty = true; } } return; }
+    if (!planDrag) return; const [px, py] = pt(e), [x, z] = planView.from(px, py), d = engine.find(planDrag.id), g = engine.ents.get(planDrag.id); if (!d) return;
     const nx = +(x + planDrag.off[0]).toFixed(3), nz = +(z + planDrag.off[1]).toFixed(3); if (d.age) d.pos = [nx, nz]; else { d.pos[0] = nx; d.pos[2] = nz; } if (g) { g.position.x = nx; g.position.z = nz; } planDrag.moved = true; planDirty = true; });
-  const end = () => { if (!planDrag) return; const d = engine.find(planDrag.id); if (planDrag.moved && d) { engine.applyLook(); commit(`Moved ${d.age ? d.name : (d.label || KIT[d.type].label)} in plan`); renderInspector(); hudSoon(); } planDrag = null; planDirty = true; };
-  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); }
+  const end = (e) => { planPts.delete(e.pointerId); if (planPan) { if (!planPan.moved && !planPan.pinch) select(null, true); if (planPts.size < 2) planPan = null; planDirty = true; return; } if (!planDrag) return; const d = engine.find(planDrag.id); if (planDrag.moved && d) { engine.applyLook(); commit(`Moved ${d.age ? d.name : (d.label || KIT[d.type].label)} in plan`); renderInspector(); hudSoon(); } planDrag = null; planDirty = true; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => { if (!planView) return; e.preventDefault(); const [px, py] = pt(e), v = planView, s = Math.min(400, Math.max(2, v.s * Math.exp(-e.deltaY * .0015))), k = s / v.s; planUser = { s, ox: px - (px - v.ox) * k, oz: py - (py - v.oz) * k }; planDirty = true; renderTools(); }, { passive: false }); }
 async function exportPlanPNG() { const cv = document.createElement('canvas'); cv.width = 2400; cv.height = 1600; const cam = camInfo();
-  drawPlan(cv.getContext('2d'), doc, { view: planFit(planBounds(doc, cam), 2400, 1600, 120), cam, theme: 'light', lens: lensShort(), names: true, ...planOpts, labels: true });
+  const shapes = locShapes(); drawPlan(cv.getContext('2d'), doc, { view: planFit(planBounds(doc, cam, shapes), 2400, 1600, 120), cam, shapes, theme: 'light', lens: lensShort(), names: true, ...planOpts, labels: true });
   dl(`${fileBase('plan')}.png`, await canvasBlob(cv)); }
 async function exportPlotSheet(btn) { if (btn) btn.disabled = true; try { const cam = camInfo(), A = analyse(engine), ar = parseFloat(doc.look.A) || 1.78, W = 1280, H = Math.round(W / ar);
     const frame = engine.beauty(W, H).toDataURL('image/jpeg', .85);
     const castLines = doc.people.map((p, i) => `${i + 1}  ${p.name}: ${CH.poseLabel(p)}${p.note ? ' · ' + p.note : ''}`);
     const shotLine = `${cap(A.shotSize)} · ${A.angle} · ${CAT.optics[doc.cam.O]?.name || ''}${A.focus ? ' · focus ' + A.focus : ''}`;
-    const blob = await plotSheetPDF({ title: PRESETS[doc.preset]?.label || 'Plot sheet', doc, cam, lens: lensShort(), shotLine, frame, frameAr: ar, castLines });
+    const blob = await plotSheetPDF({ title: PRESETS[doc.preset]?.label || 'Plot sheet', doc, cam, shapes: locShapes(), lens: lensShort(), shotLine, frame, frameAr: ar, castLines });
     dl(`${fileBase('plot')}.pdf`, blob); } catch (e) { toast('Could not build the plot sheet: ' + (e.message || e)); } finally { if (btn) btn.disabled = false; planDirty = true; } }
 
 /* ---------------- modes: Set, Cast, Light, Camera, Look, Prompt (shooting order) ---------------- */
