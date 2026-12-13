@@ -776,6 +776,25 @@ const palette = initPalette({ items: () => {
   for (const h of HELP.filter(h => h.id)) add('Manual', h.title, () => help.go(h.id), { hint: h.short });
   return it; } });
 $('#searchBtn').onclick = () => palette.open(); $('#palBtn').onclick = () => palette.open();
+/* ---------------- Android Back (and the browser's): each open menu, panel or non-shot view takes one history step,
+   so Back closes the top one instead of leaving the app ---------------- */
+const BACK = [
+  ['view', () => planOn || engine.view === 'stage', () => setView('shot')],
+  ['help', () => !$('#helpHead').hidden, () => setMode(mode)],
+  ['proj', () => !$('#projPop').hidden, () => togglePop('#projPop', '#projBtn', false)],
+  ['hist', () => !$('#histPop').hidden, () => toggleHist(false)],
+  ['keys', () => !$('#keys').hidden, () => { $('#keys').hidden = true; }],
+  ['tour', () => { const t = document.getElementById('tour'); return !!t && !t.hidden; }, () => { document.getElementById('tour').hidden = true; }],
+  ['start', () => { const t = document.getElementById('start'); return !!t && !t.hidden; }, () => { document.getElementById('start').hidden = true; }],
+  ['palette', () => palette.isOpen(), () => palette.close()],
+];
+const backOpen = []; let backSkip = 0, backQueued = false;
+function backSync() { backQueued = false; for (const [k, isOpen] of BACK) { const open = isOpen(), i = backOpen.indexOf(k);
+  if (open && i < 0) { backOpen.push(k); history.pushState({ lk: k }, ''); }
+  else if (!open && i >= 0) { backOpen.splice(i, 1); backSkip++; history.back(); } } }
+const backSoon = () => { if (!backQueued) { backQueued = true; queueMicrotask(backSync); } };
+addEventListener('popstate', () => { if (backSkip) { backSkip--; return; } const k = backOpen.pop(); const e = BACK.find(b => b[0] === k); if (e && e[1]()) e[2](); });
+new MutationObserver(backSoon).observe(document.body, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true });
 setMode((() => { try { return localStorage.getItem('lukuluku-mode'); } catch (_) { return null; } })() || 'set'); vhint();
 if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
 }
