@@ -26,6 +26,14 @@ export function lensFor(t, OPTICS) {
   const mm = parseFloat(String(t.shot.lens || '').replace(/[^\d.]/g, '')); if (!mm) return null;
   let best = null; for (const [k, o] of Object.entries(OPTICS)) if (!o.fisheye && !o.ana && (!best || Math.abs(o.f - mm) < Math.abs(OPTICS[best].f - mm))) best = k; return best;
 }
+/** Who the shot frames: one person for a close shot (the cast member the description names first, else the first in the scene),
+    two for a two-shot or over-the-shoulder, everyone for wide and group shots. */
+export function subjectsFor(t, onSet) { const cast = (t.cast || []).map(n => String(n).slice(0, 40)).filter(n => onSet.includes(n)); if (!cast.length) return onSet.slice(0, 1);
+  const sz = String(t.shot.size || '').toUpperCase(), desc = String(t.shot.description || '').toLowerCase();
+  const named = cast.map(n => ({ n, i: desc.indexOf(n.toLowerCase()) })).filter(x => x.i >= 0).sort((a, b) => a.i - b.i).map(x => x.n), order = [...named, ...cast.filter(n => !named.includes(n))];
+  if (['MS', 'MCU', 'CU', 'ECU', 'INSERT', 'POV'].includes(sz)) return order.slice(0, 1);
+  if (['2-SHOT', 'OTS'].includes(sz)) return order.slice(0, 2);
+  return order; }
 const SIZE = { EWS: 'EWS', WS: 'WS', FS: 'WS', MWS: 'MWS', MS: 'MS', MCU: 'MCU', CU: 'CU', ECU: 'ECU', INSERT: 'ECU', OTS: 'MS', POV: 'MS', '2-SHOT': 'MS', GROUP: 'WS' };
 export const sizeFor = t => SIZE[String(t.shot.size || '').toUpperCase()] || 'MS';
 const EL = { 'eye level': 0, high: 18, low: -18, overhead: 50, ground: -35, dutch: 0 };

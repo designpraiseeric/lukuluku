@@ -25,7 +25,7 @@ import { captureKey, addKey, applyAt, recordAnimatic } from './anim.js';
 import { ensureGradeShape } from './grade.js';
 import { buildPrompt, analyse, coverage, shotJSON, frameCam, FRAMES } from './shots.js';
 import { zip, storyboardPDF, canvasBlob } from './exports.js';
-import { readTorific, presetFor, skyFor, lensFor, sizeFor, elevationFor, rollFor, torificBar, postToTorific } from './torific.js';
+import { readTorific, presetFor, skyFor, lensFor, sizeFor, elevationFor, rollFor, torificBar, postToTorific, subjectsFor } from './torific.js';
 
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -812,20 +812,19 @@ if (TOR) {
   const taken = new Set(cast.filter(n => d.people.some(p => p.name === n)));
   const free = d.people.filter(p => !taken.has(p.name));
   cast.filter(n => !taken.has(n)).forEach((n, i) => { const p = free[i]; if (p) { renamed[p.name] = n; p.name = n; } });
-  if (d.cam.frameSpec?.frame) d.cam.frameSpec.frame = d.cam.frameSpec.frame.map(n => renamed[n] || n); // the preset's opening shot names people
+  // Frame Torific's shot, not the set's own opening shot: setDoc frames it as the scene loads (the cast in the scene, the shot's size, lens and angle)
+  const names = subjectsFor(TOR, d.people.map(p => p.name));
+  d.cam.frameSpec = { frame: names, size: sizeFor(TOR), O: d.cam.O, az: 0, el: elevationFor(TOR) }; d.cam.focus = names[0] || null; d.cam.roll = rollFor(TOR);
   d.cam.note = [TOR.shot.number, TOR.shot.description].filter(Boolean).join(': ');
   d.setDesc = [TOR.scene?.slugline, TOR.scene?.synopsis].filter(Boolean).join('. ');
   start = d;
 }
 setDoc(start || newDoc('parlour'));
 if (TOR) setTimeout(() => {
-  const want = new Set((TOR.cast || []).map(n => String(n).slice(0, 40))); let names = doc.people.filter(p => want.has(p.name)).map(p => p.name); if (!names.length) names = doc.people.slice(0, 1).map(p => p.name);
-  const r = frameCam(engine, names, sizeFor(TOR), doc.cam.O, 0, elevationFor(TOR));
-  if (r) { Object.assign(doc.cam, r, { focus: names[0] }); doc.cam.roll = rollFor(TOR); syncOrbit(); engine.applyLook(); renderCam(); commit('Framed Torific shot ' + TOR.shot.number); hudSoon(); }
   torificBar(TOR, async () => {
     const ar = parseFloat(doc.look.A); const W = 1280, H = Math.round(W / ar);
     const url = engine.beauty(W, H).toDataURL('image/jpeg', .86);
-    const caption = `Lukuluku Stage · ${analyse(engine).shotSize}, ${analyse(engine).angle} · ${CAT.lens?.[doc.look.K]?.name || ''}`.replace(/ · $/, '');
+    const A0 = analyse(engine), Oc = OPTICS[doc.cam.O] || OPTICS.O1, caption = ['Lukuluku Stage', `${A0.shotSize}, ${A0.angle}`, lensWords(doc.cam, Oc) || CAT.optics[doc.cam.O]?.name, bodyOf(doc.cam)?.name].filter(Boolean).join(' · ');
     if (postToTorific(TOR, url, caption)) { toast('Sent to Torific. It is on the shot as a storyboard frame.'); return; }
     dl(`torific_shot_${TOR.shot.number}.jpg`, await (await fetch(url)).blob()); toast('Saved. In Torific, open the shot and add it with Upload.');
   }, () => { try { const k = localStorage.getItem(TOR_KEEP); if (!k) return; setDoc(JSON.parse(k)); localStorage.removeItem(TOR_KEEP); history.replaceState(null, '', location.pathname); commit('Back to my scene'); toast('Your own scene is back'); document.getElementById('torificBar')?.remove(); } catch (_) { toast('Could not restore your scene'); } });

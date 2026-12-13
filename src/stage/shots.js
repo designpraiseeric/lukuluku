@@ -188,6 +188,7 @@ export function frameCam(engine, names, size = 'MS', O = 'O1', az = 0, el = 0, a
   const locs = doc.objects.filter(o => o.type.startsWith('loc_')).map(o => engine.ents.get(o.id)).filter(Boolean);
   if (locs.length) { const v = pos.clone().sub(target); const dist = v.length(); const rc = new THREE.Raycaster(target, v.normalize(), .05, dist);
     const hit = rc.intersectObjects(locs, true).find(x => x.object.isMesh); if (hit) pos.copy(target).addScaledVector(v, Math.max(.6, hit.distance - .3)); }
+  if (pos.y < .2) pos.y = .2;   // a low angle never puts the camera under the floor
   return { pos: pos.toArray(), target: target.toArray(), O, focus: ppl[0].name };
 }
 const SENSOR_W_HALF = 24.89 / 2;
