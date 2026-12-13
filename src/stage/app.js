@@ -776,6 +776,33 @@ const palette = initPalette({ items: () => {
   for (const h of HELP.filter(h => h.id)) add('Manual', h.title, () => help.go(h.id), { hint: h.short });
   return it; } });
 $('#searchBtn').onclick = () => palette.open(); $('#palBtn').onclick = () => palette.open();
+/* ---------------- Android Back (and the browser's): each open menu, panel or non-shot view takes one history step,
+   so Back closes the top one instead of leaving the app ---------------- */
+const BACK = [
+  ['view', () => planOn || engine.view === 'stage', () => setView('shot')],
+  ['help', () => !$('#helpHead').hidden, () => setMode(mode)],
+  ['proj', () => !$('#projPop').hidden, () => togglePop('#projPop', '#projBtn', false)],
+  ['hist', () => !$('#histPop').hidden, () => toggleHist(false)],
+  ['keys', () => !$('#keys').hidden, () => { $('#keys').hidden = true; }],
+  ['tour', () => { const t = document.getElementById('tour'); return !!t && !t.hidden; }, () => { document.getElementById('tour').hidden = true; }],
+  ['start', () => { const t = document.getElementById('start'); return !!t && !t.hidden; }, () => { document.getElementById('start').hidden = true; }],
+  ['palette', () => palette.isOpen(), () => palette.close()],
+];
+/* at most one history step ("guard") while anything is open; a step back is never interleaved with a step forward */
+const backOrder = []; let backGuard = false, backPending = false, backQueued = false;
+const anyOpen = () => BACK.some(b => b[1]());
+function backSync() { backQueued = false;
+  for (const [k, isOpen] of BACK) { const open = isOpen(), i = backOrder.indexOf(k); if (open && i < 0) backOrder.push(k); else if (!open && i >= 0) backOrder.splice(i, 1); }
+  if (backPending) return;   // the popstate of the pending step back re-syncs
+  if (backOrder.length && !backGuard) { history.pushState({ lk: 1 }, ''); backGuard = true; }
+  else if (!backOrder.length && backGuard) { backGuard = false; backPending = true; history.back(); } }
+const backSoon = () => { if (!backQueued) { backQueued = true; queueMicrotask(backSync); } };
+addEventListener('popstate', () => {
+  if (backPending) { backPending = false; backSync(); return; }   // our own step back landed
+  if (!backGuard) return;                                       // not ours (e.g. a hash link)
+  backGuard = false; const k = backOrder.pop(), e = BACK.find(x => x[0] === k); if (e && e[1]()) e[2]();   // the user's Back: close the top one
+  queueMicrotask(backSync); });
+new MutationObserver(backSoon).observe(document.body, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true });
 setMode((() => { try { return localStorage.getItem('lukuluku-mode'); } catch (_) { return null; } })() || 'set'); vhint();
 if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
 }
