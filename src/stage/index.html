@@ -218,6 +218,7 @@ body[data-mode="look"] .main{grid-template-columns:72px minmax(0,1fr) 360px}
 @media(max-width:1000px){#tools [data-a="plLabels"],#tools [data-a="plThrow"],#tools [data-a="plCone"]{display:none}}
 @media(max-width:1000px) and (orientation:landscape) and (max-height:520px){
  header{height:48px}
+ .pop{max-height:calc(100vh - 60px)}
  .modes{top:0;bottom:0;left:0;right:auto;width:62px;flex-direction:column;justify-content:stretch;border-top:0;border-right:1px solid var(--line);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
  .modes button{width:62px;height:auto;flex:1;min-height:44px}.modes button.on{box-shadow:inset 3px 0 0 var(--accent)}
  body{padding-bottom:0;padding-left:62px}
@@ -248,6 +249,8 @@ body[data-mode="look"] .main{grid-template-columns:72px minmax(0,1fr) 360px}
   <button id="searchBtn" class="hide-n" title="Search every control, person, light, scene and manual page (Ctrl+K)">Search <kbd>⌘K</kbd></button>
   <button id="keysBtn" class="ico hide-n" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
   <span class="histw"><button id="projBtn" aria-expanded="false" aria-haspopup="menu" aria-label="Project menu"><span class="hide-n">Project ▾</span><span class="show-n">⋯</span></button><div id="projPop" class="pop pop-r" hidden role="menu">
+   <button id="palBtn" role="menuitem">Search…<small>any control, person, light, scene · Ctrl+K</small></button>
+   <button id="startBtn" role="menuitem">Start screen<small>pick another scene to start from</small></button>
    <div class="mhead">Display</div>
    <div class="mrow"><span>People</span><div class="seg" role="group" aria-label="People"><button id="pReal" class="on" title="Realistic people built from each person's settings (age, heritage, skin, hair, outfit). Blocking shows simple figures that load instantly.">Realistic</button><button id="pBlock" title="Simple blocking figures">Blocking</button></div></div>
    <div class="mrow"><span>Quality</span><select id="quality" aria-label="Render quality" style="width:auto"><option value="1">Full res</option><option value="0.66">Balanced</option><option value="0.45">Draft</option></select></div>
@@ -255,8 +258,6 @@ body[data-mode="look"] .main{grid-template-columns:72px minmax(0,1fr) 360px}
    <button id="resetScene" role="menuitem">Reset scene<small>back to how the preset starts · undoable</small></button>
    <button id="saveProj" role="menuitem">Save project<small>download everything as .json</small></button>
    <button id="openProj" role="menuitem">Open project…<small>a .json saved before</small></button>
-   <button id="palBtn" role="menuitem">Search…<small>any control, person, light, scene · Ctrl+K</small></button>
-   <button id="startBtn" role="menuitem">Start screen<small>pick another scene to start from</small></button>
    <button id="helpBtn" role="menuitem">Manual<small>every control explained · search it</small></button>
    <button id="tourBtn" role="menuitem">Take the tour<small>60 seconds around the screen</small></button>
    <a id="backLab2" href="../lab.html" role="menuitem" class="mi">Classic lab<small>the original look lab with reference plates</small></a>
