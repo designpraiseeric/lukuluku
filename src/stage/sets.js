@@ -41,7 +41,48 @@ export const KIT = {
   tubelight: { label: 'Tube light (RGB)', size: [1.2, .05, .05], color: '#ececec', film: 1, light: { kind: 'point', color: '#ffffff', I: 3, K: 5600 } },
   bounce: { label: 'Bounce board', size: [1.0, 1.0, .03], color: '#f4f4f0', film: 1, light: { kind: 'spot', color: '#ffffff', I: 5, K: 5000, beam: 150, soft: 1 } },
   hmi: { label: 'HMI (sun through window)', size: [.5, .5, .6], color: '#2a2a2c', film: 1, light: { kind: 'spot', color: '#ffffff', I: 220, K: 5600, beam: 22, soft: .15 } },
+  // grip: on stands, hidden from the shot camera like film lights. A flag blocks light (it casts shadows); a net cuts the
+  // lights it sits in front of by its stops; a diffusion frame softens them and cuts a stop.
+  flag: { label: 'Flag (floppy, black)', size: [.6, .75, .02], color: '#111111', grip: 'flag' },
+  negfill: { label: 'Negative fill (4×4, black)', size: [1.2, 1.2, .02], color: '#0c0c0c', grip: 'flag' },
+  net: { label: 'Net, single (−½ stop)', size: [.6, .75, .02], color: '#2a2a2a', grip: 'net', cut: -.5 },
+  dnet: { label: 'Net, double (−1 stop)', size: [.6, .75, .02], color: '#1e1e1e', grip: 'net', cut: -1 },
+  diff: { label: 'Diffusion frame (½ grid, −1 stop)', size: [1.2, 1.2, .02], color: '#f4f4f2', grip: 'diff', cut: -1, soft: .95 },
 };
+/* real fixtures, indie first. type = the light it builds on; W = power (sets output against the type's reference), K = fixed
+   colour temperature or [min, max] for bi-colour / RGB units; beam and soft as rigged (bare or with its usual modifier). */
+export const FIX_REF = { ledpanel: 60, softbox: 150, fresnel: 300, tubelight: 20, hmi: 1200 };
+export const FIXTURES = {
+  godox_sl60:  { brand: 'Godox', name: 'Godox SL60W (with softbox)', type: 'softbox', W: 60, K: 5600 },
+  godox_sl150: { brand: 'Godox', name: 'Godox SL150 II (with softbox)', type: 'softbox', W: 150, K: 5600 },
+  godox_ul150: { brand: 'Godox', name: 'Godox UL150 (with softbox)', type: 'softbox', W: 150, K: 5600 },
+  godox_led500:{ brand: 'Godox', name: 'Godox LED500 bi-colour panel', type: 'ledpanel', W: 30, K: [3300, 5600], beam: 60 },
+  godox_tl60:  { brand: 'Godox', name: 'Godox TL60 RGB tube', type: 'tubelight', W: 20, K: [2700, 6500], rgb: 1 },
+  amaran_60x:  { brand: 'Amaran', name: 'Amaran 60x S (with softbox)', type: 'softbox', W: 60, K: [2700, 6500] },
+  amaran_100d: { brand: 'Amaran', name: 'Amaran 100d (with softbox)', type: 'softbox', W: 100, K: 5600 },
+  amaran_100x: { brand: 'Amaran', name: 'Amaran 100x (with softbox)', type: 'softbox', W: 100, K: [2700, 6500] },
+  amaran_200d: { brand: 'Amaran', name: 'Amaran 200d (with softbox)', type: 'softbox', W: 200, K: 5600 },
+  amaran_200x: { brand: 'Amaran', name: 'Amaran 200x (with softbox)', type: 'softbox', W: 200, K: [2700, 6500] },
+  amaran_p60x: { brand: 'Amaran', name: 'Amaran P60x panel', type: 'ledpanel', W: 60, K: [3200, 6500] },
+  nanlite_f60: { brand: 'Nanlite', name: 'Nanlite Forza 60 (with softbox)', type: 'softbox', W: 60, K: 5600 },
+  nanlite_f150:{ brand: 'Nanlite', name: 'Nanlite Forza 150 (with softbox)', type: 'softbox', W: 150, K: 5600 },
+  nanlite_pt15:{ brand: 'Nanlite', name: 'Nanlite PavoTube II 15C (2 ft)', type: 'tubelight', W: 10, K: [2700, 7500], rgb: 1 },
+  nanlite_pt30:{ brand: 'Nanlite', name: 'Nanlite PavoTube II 30C (4 ft)', type: 'tubelight', W: 20, K: [2700, 7500], rgb: 1 },
+  ap_300d:     { brand: 'Aputure', name: 'Aputure LS 300d II (with Light Dome)', type: 'softbox', W: 300, K: 5600 },
+  ap_600d:     { brand: 'Aputure', name: 'Aputure LS 600d Pro (with Light Dome)', type: 'softbox', W: 600, K: 5600 },
+  ap_p300c:    { brand: 'Aputure', name: 'Aputure Nova P300c panel', type: 'ledpanel', W: 300, K: [2300, 10000], rgb: 1 },
+  arri_s60:    { brand: 'ARRI', name: 'ARRI SkyPanel S60-C', type: 'ledpanel', W: 450, K: [2800, 10000], rgb: 1 },
+  arri_650:    { brand: 'ARRI', name: 'ARRI 650 Plus tungsten fresnel', type: 'fresnel', W: 650, K: 3200, beam: 30 },
+  arri_m18:    { brand: 'ARRI', name: 'ARRI M18 HMI', type: 'hmi', W: 1800, K: 5600 },
+  gen_1k:      { brand: 'Generic', name: '1K tungsten fresnel (redhead / Mole)', type: 'fresnel', W: 1000, K: 3200, beam: 36 },
+  gen_work:    { brand: 'Generic', name: '500 W halogen work light', type: 'fresnel', W: 500, K: 3000, beam: 90, soft: .35 },
+};
+/* apply a fixture to a light object: type, unit name, output, colour temperature, beam, softness */
+export function applyFixture(o, id) { const F = FIXTURES[id]; if (!F) return false; o.type = F.type; o.fixtureId = id; o.unit = F.name;
+  o.stops = Math.max(-4, Math.min(4, Math.round(Math.log2(F.W / FIX_REF[F.type]) * 2) / 2));
+  const K = Array.isArray(F.K) ? Math.min(F.K[1], Math.max(F.K[0], o.kelvin || 5600)) : F.K; o.kelvin = K;
+  if (F.beam) o.beam = F.beam; else delete o.beam; if (F.soft != null) o.soft = F.soft; else delete o.soft; o.size = [...KIT[F.type].size]; o.color = KIT[F.type].color; return true; }
+export const fixtureRange = (o) => { const F = FIXTURES[o.fixtureId]; return F ? (Array.isArray(F.K) ? F.K : [F.K, F.K]) : null; };
 Object.assign(KIT, OUTDOOR_KIT, LOCATION_KIT);
 let BUILD_NIGHT = false; export const setBuildNight = (v) => { BUILD_NIGHT = !!v; };
 export const isLight = (t) => !!(KIT[t] && KIT[t].light);
@@ -55,7 +96,7 @@ export function kelvinRGB(K) {   // black-body approximation (Tanner Helland), r
 }
 export function lightState(o) {   // what a light object is doing, with defaults (old projects used I: 0 to mean 'off')
   const L = KIT[o.type].light; if (!L) return null;
-  return { on: o.on ?? (o.I !== 0), stops: o.stops || 0, K: o.kelvin ?? L.K ?? null, gel: o.gel || 'none', soft: o.soft ?? L.soft ?? .5, beam: o.beam ?? L.beam ?? 60,
+  return { on: o.on ?? (o.I !== 0), stops: (o.stops || 0) + (o.gripStops || 0), gripStops: o.gripStops || 0, K: o.kelvin ?? L.K ?? null, gel: o.gel || 'none', soft: Math.max(o.soft ?? L.soft ?? .5, o.gripSoft || 0), beam: o.beam ?? L.beam ?? 60,
     shadow: o.shadow ?? (L.kind !== 'point' || !!KIT[o.type].film), fixture: o.fixture ?? !KIT[o.type].film, flicker: o.flicker ?? L.flicker ?? 'none', base: (o.I && o.I > 0 ? o.I : L.I), film: !!KIT[o.type].film };
 }
 export function lightColor(o) {
@@ -109,6 +150,13 @@ export function buildObject(o) {
   else if (T === 'bedside') { Cy(g, .05, .07, .03, std('#5a4630', .5), 0, .015, 0); Cy(g, .012, .012, h * .55, std('#5a4630', .5), 0, h * .3, 0); const sh = Cy(g, w * .3, w * .48, h * .38, new THREE.MeshStandardMaterial({ color: o.color, emissive: '#ffcf8f', emissiveIntensity: 0, roughness: .9, side: THREE.DoubleSide }), 0, h * .78, 0); g.userData.glow = sh; g.userData.lightPos = [0, h * .74, 0]; }
   else if (T === 'phone') { B(g, w, h, d, std('#111', .3), 0, o.hang ?? .9, 0); const b = B(g, w * .9, h * .92, .002, emissive(o.color, 0), 0, o.hang ?? .9, d / 2 + .001); b.castShadow = false; g.userData.glow = b; g.userData.lightPos = [0, o.hang ?? .9, .05]; }
   else if (T === 'fire') { Cy(g, w * .5, w * .45, h * .5, std('#2a2a2a', .6, .4), 0, h * .25, 0); const f = new THREE.Mesh(new THREE.ConeGeometry(w * .3, h * .9, 10), emissive('#ff8a2a', 0)); f.position.set(0, h * .9, 0); g.add(f); g.userData.glow = f; g.userData.lightPos = [0, h * 1.0, 0]; }
+  else if (KIT[T] && KIT[T].grip) {   // a C-stand with a frame; the frame faces +Z
+    const hy = o.hang ?? 1.6, kind = KIT[T].grip; g.userData.fixtureMeshes = [];
+    g.userData.fixtureMeshes.push(Cy(g, .015, .015, hy, std('#222', .5, .6), 0, hy / 2, 0));
+    const mat = kind === 'flag' ? std(o.color, .95) : new THREE.MeshStandardMaterial({ color: o.color, roughness: .95, transparent: true, opacity: kind === 'net' ? .45 : .6, side: THREE.DoubleSide, depthWrite: false });
+    const fr = B(g, w, h, d, mat, 0, hy, 0); fr.castShadow = false; g.userData.fixtureMeshes.push(fr);
+    if (kind === 'flag') { const sh = B(g, w, h, d, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), 0, hy, 0); sh.castShadow = true; sh.receiveShadow = false; sh.userData.keep = true; }   // blocks light even while the visible board is hidden from the shot
+    g.userData.fixtureVisible = !!o.inShot; }
   else if (KIT[T] && KIT[T].film) {   // stand + head, the head aimed along +Z
     const hy = o.hang ?? 1.9; g.userData.fixtureMeshes = [];
     if (T !== 'bounce') { g.userData.fixtureMeshes.push(Cy(g, .015, .015, hy, std('#111', .5, .6), 0, hy / 2, 0)); for (let k = 0; k < 3; k++) { const leg = Cy(g, .01, .01, .5, std('#111', .5, .6), Math.sin(k * 2.09) * .2, .2, Math.cos(k * 2.09) * .2); leg.rotation.set(Math.cos(k * 2.09) * .5, 0, -Math.sin(k * 2.09) * .5); g.userData.fixtureMeshes.push(leg); } }
@@ -124,7 +172,7 @@ export function buildObject(o) {
     const S = lightState(o), col = lightColor(o), I = S.base * Math.pow(2, S.stops); let light;
     if (L.kind === 'point') { light = new THREE.PointLight(col, I, 0, 2); light.castShadow = S.shadow; light.shadow.mapSize.set(512, 512); light.shadow.bias = -.002; light.shadow.radius = 2 + S.soft * 6; }
     else if (L.kind === 'rect') { light = new THREE.PointLight(col, I * .3, 0, 2); light.castShadow = !!o.shadow; }
-    else if (L.kind === 'spot') { light = new THREE.SpotLight(col, I, 0, Math.min(1.5, (S.beam / 2) * Math.PI / 180), Math.min(1, .15 + S.soft * .85), 2); light.castShadow = S.shadow; light.shadow.mapSize.set(1024, 1024); light.shadow.bias = -.0004; light.shadow.radius = 2 + S.soft * 8;
+    else if (L.kind === 'spot') { light = new THREE.SpotLight(col, I, 0, Math.min(1.5, (S.beam / 2) * Math.PI / 180), Math.min(1, .15 + S.soft * .85), 2); light.castShadow = S.shadow; light.shadow.mapSize.set(1024, 1024); light.shadow.camera.near = .05; light.shadow.bias = -.0004; light.shadow.radius = 2 + S.soft * 8;
       if (o.aim) {   // aimed at a point in the scene (world): express it in this object's frame
         const dx = o.aim[0] - o.pos[0], dz = o.aim[2] - o.pos[2], r = -(o.rotY || 0), c = Math.cos(r), sn = Math.sin(r);
         light.target.position.set(dx * c + dz * sn, o.aim[1] - (o.pos[1] || 0), -dx * sn + dz * c);

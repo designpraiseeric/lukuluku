@@ -2,7 +2,8 @@
 import * as THREE from './three.bundle.js';
 import { CATALOG as CAT } from './catalog.js';
 import { Engine, OPTICS } from './engine.js';
-import { PRESETS, KIT, newObj, isLight, lightState, GELS, kelvinRGB } from './sets.js';
+import { PRESETS, KIT, newObj, isLight, lightState, GELS, kelvinRGB, FIXTURES, applyFixture, fixtureRange } from './sets.js';
+import { applyGrip, gripOn } from './grip.js';
 import * as CH from './characters.js';
 import { applyPose } from './characters.js';
 import { prefetchAll, syncReal } from './real.js';
@@ -62,6 +63,14 @@ function drawMove(px, py) { const [wx, wz] = planView.from(px, py);
   return false; }
 function drawUp() { if (drawSt.rect) { const objs = roomFromRect(drawSt.rect.a, drawSt.rect.b); drawSt.rect = null; if (objs.length) { for (const o of objs) { doc.objects.push(o); engine.addEnt(o, false); } engine.applyLook(); planShapes = null; commit('Drew a room'); renderLists(); } planDirty = true; return true; }
   if (drawSt.trDrag) { drawSt.trDrag = null; commit('Moved the floor plan'); return true; } return false; }
+/* grip goes in front of the selected light (else the film light nearest the action), facing the same way, at its height */
+function addGrip(k, t) { const sel = engine.find(engine.selected), lights = doc.objects.filter(o => isLight(o.type) && KIT[o.type].film);
+  const L = sel && isLight(sel.type) && KIT[sel.type].film ? sel : lights.sort((a, b) => Math.hypot(a.pos[0] - t.x, a.pos[2] - t.z) - Math.hypot(b.pos[0] - t.x, b.pos[2] - t.z))[0];
+  let pos = [t.x + .8, 0, t.z - .3], rotY = 0, hang = 1.6;
+  if (L) { const r = L.rotY || 0, fx = L.aim ? (L.aim[0] - L.pos[0]) : Math.sin(r), fz = L.aim ? (L.aim[2] - L.pos[2]) : Math.cos(r), n = Math.hypot(fx, fz) || 1, dd = KIT[k].grip === 'diff' ? 1.2 : .9;
+    pos = [+(L.pos[0] + fx / n * dd).toFixed(3), 0, +(L.pos[2] + fz / n * dd).toFixed(3)]; rotY = Math.atan2(fx, fz); hang = L.hang ?? 1.9; }
+  const o = newObj(k, { pos, rotY, hang }); doc.objects.push(o); engine.addEnt(o, false); engine.applyLook(); commit(`Added ${KIT[k].label}`); renderLists(); select(o.id);
+  toast(L ? `${KIT[k].label} in front of ${L.unit || L.label || KIT[L.type].label}` : `${KIT[k].label} added: put it in front of a light`); }
 function addWall(a, b) { const o = wallFromSeg(a, b); if (!o) return; doc.objects.push(o); engine.addEnt(o, false); engine.applyLook(); planShapes = null; commit('Drew a wall'); renderLists(); }
 /* the live preview on top of the plan: the chain so far, the wall being drawn with its length, the room rectangle, the scale line */
 function drawOverlay(ctx) { const V = planView, to = V.to, acc = '#d903ee'; ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = acc; ctx.fillStyle = acc; ctx.font = '12px "Google Sans Code", ui-monospace, monospace';
@@ -106,7 +115,7 @@ function describe(aS, bS) {
   if (JSON.stringify(a.shots) !== JSON.stringify(b.shots)) return 'Shot list';
   return 'Edit';
 }
-function commit(label) { const cur = JSON.stringify(doc); if (cur !== HIST.last) { HIST.u.push({ s: HIST.last, label: label || describe(HIST.last, cur) }); if (HIST.u.length > 150) HIST.u.shift(); HIST.r = []; HIST.last = cur; } histBtns(); save(); }
+function commit(label) { const gc = applyGrip(doc); for (const id of gc) engine.rebuild(id); if (gc.length) engine.applyLook(); const cur = JSON.stringify(doc); if (cur !== HIST.last) { HIST.u.push({ s: HIST.last, label: label || describe(HIST.last, cur) }); if (HIST.u.length > 150) HIST.u.shift(); HIST.r = []; HIST.last = cur; } histBtns(); save(); }
 function histBtns() { $('#undo').disabled = !HIST.u.length; $('#redo').disabled = !HIST.r.length; const u = HIST.u[HIST.u.length - 1], r = HIST.r[HIST.r.length - 1];
   $('#undo').title = u ? `Undo: ${u.label} (Ctrl+Z)` : 'Nothing to undo'; $('#redo').title = r ? `Redo: ${r.label} (Ctrl+Shift+Z)` : 'Nothing to redo'; if ($('#histPop') && !$('#histPop').hidden) renderHist(); }
 function stepBack(n) { let label = ''; for (let i = 0; i < n && HIST.u.length; i++) { const e = HIST.u.pop(); HIST.r.push({ s: HIST.last, label: e.label }); HIST.last = e.s; label = e.label; } return label; }
@@ -218,11 +227,12 @@ function renderLists() {
 for (const L of ['#castList', '#setList', '#lightList']) { $(L).addEventListener('click', e => { const tg = e.target.closest('[data-toggle]'); if (tg) { const o = doc.objects.find(x => x.id === tg.dataset.toggle); if (o) { setLight(o, 'on', !lightState(o).on); commit(); if (engine.selected === o.id) renderInspector(); } e.stopPropagation(); return; } const it = e.target.closest('.it'); if (it) select(it.dataset.id); }); $(L).addEventListener('keydown', e => { if (e.key === 'Enter') { const it = e.target.closest('.it'); if (it) select(it.dataset.id); } }); }
 { const groups = {}; for (const [k, v] of Object.entries(KIT)) if (!isLight(k)) (groups[v.cat || 'Interior & props'] ||= []).push(`<option value="${k}">${esc(v.label)}</option>`);
   $('#kitSel').innerHTML = Object.entries(groups).map(([g, o]) => `<optgroup label="${esc(g)}">${o.join('')}</optgroup>`).join(''); }
-$('#lightSel').innerHTML = `<optgroup label="Practicals (in the shot)">${Object.entries(KIT).filter(([k, v]) => v.light && !v.film).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</optgroup><optgroup label="Film lights (off camera)">${Object.entries(KIT).filter(([k, v]) => v.film).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</optgroup>`;
-$('#addLight').onclick = () => { const k = $('#lightSel').value; const t = new THREE.Vector3().fromArray(doc.cam.target);
+$('#lightSel').innerHTML = `<optgroup label="Practicals (in the shot)">${Object.entries(KIT).filter(([k, v]) => v.light && !v.film).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</optgroup><optgroup label="Film lights (off camera)">${Object.entries(KIT).filter(([k, v]) => v.film).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</optgroup>${[...new Set(Object.values(FIXTURES).map(f => f.brand))].map(b => `<optgroup label="Fixtures: ${esc(b)}">${Object.entries(FIXTURES).filter(([, f]) => f.brand === b).map(([k, f]) => `<option value="fx:${k}">${esc(f.name)}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Grip (in front of a light)">${Object.entries(KIT).filter(([k, v]) => v.grip).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')}</optgroup>`;
+$('#addLight').onclick = () => { let k = $('#lightSel').value; const fx = k.startsWith('fx:') ? k.slice(3) : null; if (fx) k = FIXTURES[fx].type; const t = new THREE.Vector3().fromArray(doc.cam.target);
+  if (KIT[k].grip) { addGrip(k, t); return; }
   let pos = [t.x + .8, 0, t.z - .3], rotY = 0;
   if (KIT[k].film) { const cam = engine.shotCam.position; const side = new THREE.Vector3().subVectors(cam, t).normalize(); const left = new THREE.Vector3(side.z, 0, -side.x); const p = t.clone().addScaledVector(side, 1.6).addScaledVector(left, 1.4); pos = [p.x, 0, p.z]; rotY = Math.atan2(t.x - p.x, t.z - p.z); }
-  const o = newObj(k, { pos, rotY }); doc.objects.push(o); engine.addEnt(o, false); engine.applyLook(); commit(); renderLists(); select(o.id); };
+  const o = newObj(k, { pos, rotY }); if (fx) applyFixture(o, fx); doc.objects.push(o); engine.addEnt(o, false); engine.applyLook(); commit(fx ? `Added ${FIXTURES[fx].name}` : undefined); renderLists(); select(o.id); };
 const FIXEDQ = /[?&]fixedq/.test(location.search); // for capture: keep the chosen render quality
 const QUICK = [{ sex: 'f', age: 'young', skin: 's2', hair: 'afro', costume: 'ankara_dress', c1: 'orange', c2: 'teal' }, { sex: 'm', age: 'adult', skin: 's3', costume: 'senator', c1: 'navy', c2: 'navy', facial: 'beard' }, { sex: 'f', age: 'elder', skin: 's2', costume: 'buba_iro', headwear: 'gele', c1: 'gold', c2: 'wine' }, { sex: 'm', age: 'child', skin: 's4', costume: 'school', c1: 'white', c2: 'navy' }, { sex: 'f', age: 'teen', skin: 's5', costume: 'hoodie', hair: 'braids', c1: 'lavender', c2: 'black' }, { sex: 'm', age: 'young', skin: 's1', costume: 'tee_jeans', hair: 'locs', c1: 'black', c2: 'denim' }];
 $('#addPerson').onclick = () => { const q = QUICK[doc.people.length % QUICK.length]; const t = new THREE.Vector3().fromArray(doc.cam.target); const p = Object.assign(CH.defaultPerson(q), { id: 'p' + (PID++), pos: [t.x + (Math.random() - .5) * .8, t.z + (Math.random() - .5) * .4], rotY: 0, y: 0 });
@@ -334,8 +344,11 @@ function lightSection(d) {
   const kc = S.K ? '#' + kelvinRGB(S.K).getHexString() : (d.lightColor || L.color);
   return `<div class="sec"><h2>Light <span class="code">${esc(d.label || KIT[d.type].label)} · ${S.on ? 'on' : 'off'}</span></h2>
       <div class="btns" role="group" aria-label="Light switch" style="margin-bottom:8px"><button data-lt="on" class="${S.on ? 'on' : ''}">On</button><button data-lt="off" class="${S.on ? '' : 'on'}">Off</button></div>
+      ${KIT[d.type].film ? row('Fixture', `<select data-fixture><option value="">${d.fixtureId ? 'Custom unit' : 'Pick a real fixture…'}</option>${[...new Set(Object.values(FIXTURES).map(f => f.brand))].map(b => `<optgroup label="${esc(b)}">${Object.entries(FIXTURES).filter(([, f]) => f.brand === b).map(([k, f]) => `<option value="${k}" ${d.fixtureId === k ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</optgroup>`).join('')}</select>`) : ''}
       ${row('Unit', `<input type="text" data-lf="unit" value="${esc(d.unit || '')}" placeholder="e.g. Aputure 300d (gear list)">`)}
-      ${row('Intensity', `<input type="range" min="-4" max="4" step=".5" data-lf="stops" value="${S.stops}" aria-label="Intensity in stops"> <span class="code">${S.stops > 0 ? '+' : ''}${S.stops} st</span>`)}
+      ${S.gripStops || d.gripSoft ? `<div class="hint">Grip in front: ${gripOn(doc, d).map(q => esc(q.label || KIT[q.type].label)).join(', ')} (${String(S.gripStops).replace("-", "−")} st${d.gripSoft ? ', softer' : ''}).</div>` : ''}
+      ${fixtureRange(d) && fixtureRange(d)[0] === fixtureRange(d)[1] ? `<div class="hint">${esc(FIXTURES[d.fixtureId].name)} is fixed at ${fixtureRange(d)[0]} K: gel it (CTO / CTB) to change its colour.</div>` : ''}
+      ${row('Intensity', `<input type="range" min="-4" max="4" step=".5" data-lf="stops" value="${d.stops || 0}" aria-label="Intensity in stops"> <span class="code">${(d.stops || 0) > 0 ? '+' : ''}${d.stops || 0} st</span>`)}
       ${row('Colour temp', `<input type="range" min="1800" max="10000" step="100" data-lf="kelvin" value="${S.K || 5600}" aria-label="Colour temperature"> <span class="code" style="color:${kc}">${S.K ? S.K + ' K' : 'own'}</span>`)}
       </div><div class="sec"><h2>Shape</h2>
       ${row('Gel', `<select data-lf="gel">${opt(Object.entries(GELS).map(([k, v]) => [k, v[0]]), S.gel)}</select>`)}
@@ -349,7 +362,7 @@ function lightSection(d) {
 }
 function setSection() { return `<div class="sec"><h2>Set</h2>${row('Preset', `<b>${esc(PRESETS[doc.preset]?.label || 'Custom')}</b>`)}${row('Sky', `<select data-env="sky">${opt([['night', 'Night'], ['day', 'Day'], ['golden', 'Golden hour'], ['dusk', 'Dusk'], ['studio', 'Studio black']], doc.env.sky)}</select>`)}${row('Ambient', `<input type="range" min="0" max="1.5" step=".01" data-env="ambient" value="${doc.env.ambient || 0}">`)}${row('Set notes', `<input type="text" data-env="desc" value="${esc(doc.setDesc || '')}" placeholder="adds to the set description in prompts">`)}</div>`; }
 function bindSet() {}
-function setLight(d, f, v) { d[f] = v; if (f === 'on' && d.I === 0) delete d.I; if (f === 'kelvin' || f === 'gel') delete d.lightColor; engine.rebuild(d.id); engine.applyLook(); attachGizmo(); renderLists(); }
+function setLight(d, f, v) { if (f === 'kelvin' && fixtureRange(d)) { const [a, b] = fixtureRange(d); v = Math.min(b, Math.max(a, v)); } if (f === 'unit' && d.fixtureId && v !== FIXTURES[d.fixtureId]?.name) delete d.fixtureId; d[f] = v; if (f === 'on' && d.I === 0) delete d.I; if (f === 'kelvin' || f === 'gel') delete d.lightColor; engine.rebuild(d.id); engine.applyLook(); attachGizmo(); renderLists(); }
 $('#p-insp').addEventListener('input', e => { const t = e.target;
   if (t.dataset.lf && t.type === 'range') { const d = engine.find(engine.selected); if (d) { setLight(d, t.dataset.lf, +t.value); const sp = t.parentElement.querySelector('.code'); if (sp) sp.textContent = t.dataset.lf === 'stops' ? `${+t.value > 0 ? '+' : ''}${t.value} st` : t.dataset.lf === 'kelvin' ? `${t.value} K` : t.dataset.lf === 'beam' ? `${t.value}°` : ''; } return; }
   if (t.dataset.env) { if (t.dataset.env === 'desc') { doc.setDesc = t.value; save(); return; } doc.env[t.dataset.env] = t.type === 'range' ? +t.value : t.value; engine.applyLook(); return; }
@@ -370,6 +383,7 @@ $('#p-insp').addEventListener('input', e => { const t = e.target;
     if (f === 'I') { d.I = +t.value; const pl = g.userData.practical; if (pl) { pl.userData.base = d.I; engine.applyLook(); } return; }
   } });
 $('#p-insp').addEventListener('change', e => { const t = e.target, f = t.dataset.f; if (t.dataset.env) { commit(); return; }
+  if (t.matches('[data-fixture]')) { const d = engine.find(engine.selected); if (d && t.value) { applyFixture(d, t.value); engine.rebuild(d.id); engine.applyLook(); attachGizmo(); renderLists(); commit(`${FIXTURES[t.value].name}`); renderInspector(); toast(`${FIXTURES[t.value].name}: output, colour temperature and beam set`); } return; }
   if (t.dataset.lf) { const d = engine.find(engine.selected); if (d && t.type !== 'range') setLight(d, t.dataset.lf, t.type === 'checkbox' ? t.checked : t.value); commit(); renderInspector(); return; }
   const d = engine.find(engine.selected); if (!d) return;
   if (d.age && t.dataset.layer) { setLayer(d, t.dataset.layer, t.value); return; }
