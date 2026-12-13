@@ -802,6 +802,10 @@ addEventListener('popstate', () => {
   if (!backGuard) return;                                       // not ours (e.g. a hash link)
   backGuard = false; const k = backOrder.pop(), e = BACK.find(x => x[0] === k); if (e && e[1]()) e[2]();   // the user's Back: close the top one
   queueMicrotask(backSync); });
+/* in the Android app, Back only reaches the page through the Capacitor App plugin: close the top open thing, else leave the app */
+{ const C = window.Capacitor, AppP = C && C.isNativePlatform?.() && C.Plugins && C.Plugins.App;
+  if (AppP && AppP.addListener) AppP.addListener('backButton', () => { backSync(); const k = backOrder[backOrder.length - 1], e = BACK.find(x => x[0] === k);
+    if (e && e[1]()) { e[2](); queueMicrotask(backSync); } else AppP.exitApp(); }); }
 new MutationObserver(backSoon).observe(document.body, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true });
 setMode((() => { try { return localStorage.getItem('lukuluku-mode'); } catch (_) { return null; } })() || 'set'); vhint();
 if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
