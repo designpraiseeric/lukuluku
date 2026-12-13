@@ -5,7 +5,7 @@ import { describe, POSES, poseWord } from './characters.js';
 import { shotWords } from './shotcomp.js';
 import { describeMotion } from './anim.js';
 import { OPTICS } from './engine.js';
-import { sensorOf, exposureOf, bodyOf, cameraLine } from './exposure.js';
+import { sensorOf, exposureOf, bodyOf, cameraLine, focalOf, dofStop, lensWords } from './exposure.js';
 import { KIT, isLight, lightState, GELS } from './sets.js';
 import { PRESETS } from './sets.js';
 
@@ -113,7 +113,7 @@ export function buildPrompt(engine, opts = {}) {
   const comp = A.people.length ? A.people.map(q => `${q.p.name} ${q.xPos.replace('on the ', '').replace('in the ', '').replace(' of frame', '')}${q.dist > (A.main?.dist || 0) * 1.35 ? ' (further back)' : q !== A.main && q.dist < (A.main?.dist || 1) * .7 ? ' (foreground, soft)' : ''}`).join('; ') : '';
   const note = opts.note || doc.cam.note || '';
   const focusLine = A.focus ? `Focus on ${A.focus}.` : '';
-  const sw = shotWords(doc.cam.shot, style); const camLine = `${cap(A.shotSize)}, ${A.angle} camera${sw ? ', ' + sw : ''}${style === 'video' && doc.cam.shot?.move ? '' : ''}${bodyOf(doc.cam) ? `, shot on ${bodyOf(doc.cam).name}${(exposureOf(doc.cam).angle || 180) >= 270 ? ' with a wide shutter (smeared motion)' : (exposureOf(doc.cam).angle || 180) <= 90 ? ' with a narrow shutter (crisp, staccato motion)' : ''}` : ''}`;
+  const sw = shotWords(doc.cam.shot, style); const camLine = `${cap(A.shotSize)}, ${A.angle} camera${sw ? ', ' + sw : ''}${style === 'video' && doc.cam.shot?.move ? '' : ''}${lensWords(doc.cam, OPTICS[doc.cam.O] || OPTICS.O1) ? `, on ${lensWords(doc.cam, OPTICS[doc.cam.O] || OPTICS.O1)}` : ''}${bodyOf(doc.cam) ? `, shot on ${bodyOf(doc.cam).name}${(exposureOf(doc.cam).angle || 180) >= 270 ? ' with a wide shutter (smeared motion)' : (exposureOf(doc.cam).angle || 180) <= 90 ? ' with a narrow shutter (crisp, staccato motion)' : ''}` : ''}`;
   const control = opts.control ? `Use the attached control images: match the composition and scale of the depth map, match every body position to the pose skeletons, and use the ID mask legend (${opts.legend || 'see legend'}) to keep each person where they are. ` : '';
   if (style === 'json') return JSON.stringify(shotJSON(engine, A, W), null, 2);
   if (style === 'mj') return [`cinematic film still, ${note ? note + ', ' : ''}${A.shotSize}, ${A.angle} camera${sw ? ', ' + sw : ''}`, ...A.people.map(q => `${describe(q.p)}, ${q.pose}, ${q.xPos}, ${q.facing}${q.eyeline ? ', ' + q.eyeline : ''}`), `set: ${set}`, ...A.lights, W.light, W.lens, W.atmo, W.glass, W.diff, W.col, W.med].filter(Boolean).join(', ') + ` --ar ${arString(doc.look.A)} --style raw`;
@@ -124,7 +124,7 @@ export function buildPrompt(engine, opts = {}) {
 export function shotJSON(engine, A, W) {
   A = A || analyse(engine); W = W || lookWords(engine.doc.look, engine.doc.cam); const doc = engine.doc, O = OPTICS[doc.cam.O] || OPTICS.O1;
   return { tool: 'Lukuluku Stage', set: { preset: doc.preset, description: PRESETS[doc.preset]?.desc || doc.setDesc, in_frame: A.props, lights: A.lights },
-    camera: { shot_size: A.shotSize, angle: A.angle, lens_mm_s35: O.f, stop: doc.cam.N || O.N, ...(bodyOf(doc.cam) ? { body: bodyOf(doc.cam).name, sensor_mm: sensorOf(doc.cam), ...(({ iso, fps, angle, nd }) => ({ iso, fps, shutter_angle: angle, nd }))(exposureOf(doc.cam, O.N)) } : {}), position_m: doc.cam.pos.map(v => +v.toFixed(2)), target_m: doc.cam.target.map(v => +v.toFixed(2)), focus_on: A.focus || null, aspect: W.ar, roll_deg: doc.cam.roll || 0 },
+    camera: { shot_size: A.shotSize, angle: A.angle, lens_mm_s35: O.f, lens_mm: +focalOf(doc.cam, O).toFixed(1), stop: dofStop(doc.cam, O), ...(lensWords(doc.cam, O) ? { lens: lensWords(doc.cam, O) } : {}), ...(bodyOf(doc.cam) ? { body: bodyOf(doc.cam).name, sensor_mm: sensorOf(doc.cam), ...(({ iso, fps, angle, nd }) => ({ iso, fps, shutter_angle: angle, nd }))(exposureOf(doc.cam, O)) } : {}), position_m: doc.cam.pos.map(v => +v.toFixed(2)), target_m: doc.cam.target.map(v => +v.toFixed(2)), focus_on: A.focus || null, aspect: W.ar, roll_deg: doc.cam.roll || 0 },
     people: A.people.map(q => ({ name: q.p.name, description: describe(q.p), pose: q.pose, frame_position: q.xPos, frame_xy: [+q.x.toFixed(2), +q.y.toFixed(2)], distance_m: +q.dist.toFixed(2), facing: q.facing, eyeline: q.eyeline || null, note: q.p.note || null })),
     offscreen: A.offscreen, look: { code: ['L', 'H', 'C', 'K', 'D', 'M'].map(k => doc.look[k]).concat([doc.cam.O]).join('·'), lighting: W.light, lens: W.lens, atmosphere: W.atmo || null, colour: W.col, medium: W.med }, action: doc.cam.note || null };
 }
@@ -176,7 +176,7 @@ export function frameCam(engine, names, size = 'MS', O = 'O1', az = 0, el = 0, a
   for (const p of ppl) dir.add(new THREE.Vector3(0, 0, 1).applyAxisAngle(up, (p.rotY || 0) * D2R));
   if (ppl.length > 1) { const ab = heads[heads.length - 1].clone().sub(heads[0]).setY(0).normalize(); let n = new THREE.Vector3().crossVectors(up, ab); if (n.dot(dir) < 0 || dir.length() < .3 && n.z < 0) n.negate(); dir = dir.length() < .6 ? n : dir.normalize().lerp(n, .5); }
   dir.setY(0).normalize().applyAxisAngle(up, az * D2R);
-  const ar = parseFloat(doc.look.A), f = OPTICS[O].f; const tanH = sensorOf(doc.cam) / 2 / f, tanV = tanH / ar;
+  const ar = parseFloat(doc.look.A), f = O === doc.cam.O ? focalOf(doc.cam, OPTICS[O]) : OPTICS[O].f; const tanH = sensorOf(doc.cam) / 2 / f, tanV = tanH / ar;
   const H = engine.ents.get(ppl[0].id).userData.H * engine.ents.get(ppl[0].id).scale.y; const headH = H / 7.5;
   const Fh = headH / FRAMES[size]; let d = Fh / 2 / tanV;
   if (ppl.length > 1) { const spread = Math.max(...heads.map(h => h.clone().sub(c).setY(0).length())) * 2 + .7; d = Math.max(d, spread / 2 / tanH * 1.12); }
