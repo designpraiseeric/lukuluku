@@ -8,7 +8,7 @@ import { buildObject, KIT, setBuildNight } from './sets.js';
 import { setOnLocationLoaded } from './locations.js';
 
 export const OPTICS = { O5: { f: 14, N: 4, fisheye: .32 }, O2: { f: 24, N: 8 }, O1: { f: 40, N: 2.8 }, O7: { f: 50, N: 2, bokeh: 'hex' }, O4: { f: 50, N: 2.8, bokeh: 'oval', ana: 1 }, O6: { f: 85, N: 1.4 }, O3: { f: 135, N: 2.8 } };
-const SENSOR_W = 24.89;
+export const SENSOR_W = 24.89;
 const D2R = Math.PI / 180;
 
 const DOF_FS = `precision highp float; in vec2 uv; out vec4 o; uniform sampler2D tex,dep; uniform float near,far,zf,k,expo,barrel,shape,maxR; uniform vec2 px;

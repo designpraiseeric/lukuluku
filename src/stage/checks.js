@@ -3,6 +3,7 @@
    Each finding: { level: 'problem' | 'note', title, body, act?: { kind: 'shot' | 'select', id } }. */
 import * as THREE from './three.bundle.js';
 import { KIT, isLight, lightState } from './sets.js';
+import { allCams, seesPoint } from './cams.js';
 
 const D2R = Math.PI / 180;
 const flat = (a) => new THREE.Vector2(a[0], a[2] ?? a[1]);
@@ -43,6 +44,16 @@ export function runChecks({ doc, engine, analysis, focusId }) {
     const tp = flat(p.cam.target), tq = flat(q.cam.target), vp = flat(p.cam.pos).sub(tp), vq = flat(q.cam.pos).sub(tq);
     const ang = Math.acos(THREE.MathUtils.clamp(vp.clone().normalize().dot(vq.clone().normalize()), -1, 1)) / D2R, ratio = vq.length() / (vp.length() || 1);
     if (ang < 30 && ratio > .75 && ratio < 1.33 && p.cam.O === q.cam.O) problem(`Jump cut: “${p.name}” → “${q.name}”`, `Same subject, same size and only ${Math.round(ang)}° apart, so the cut will look like a jump. Move the camera at least 30° round, or change the size (e.g. ${p.code} → a tighter or wider shot).`, { kind: 'shot', id: q.id }); }
+
+  // 2b. the rig: cameras rolling together must not see each other, and should stay on one side of the line
+  const rig = doc.cams && doc.cams.length ? allCams(doc) : [];
+  if (rig.length > 1) {
+    for (let i = 0; i < rig.length; i++) for (let j = i + 1; j < rig.length; j++) { const c = rig[i], o = rig[j], cSees = seesPoint(c, doc.look, o.pos), oSees = seesPoint(o, doc.look, c.pos);
+      if (cSees && oSees) problem(`Cameras ${c.id} and ${o.id} see each other`, `Rolling together, each camera would have the other (and its operator) in shot. Bring them to the same side of the action, side by side, with one on a longer lens.`, { kind: 'cam', id: c.on ? o.id : c.id });
+      else if (cSees || oSees) { const [seer, seen] = cSees ? [c, o] : [o, c]; problem(`Camera ${seen.id} is in camera ${seer.id}'s shot`, `Rolling together, camera ${seer.id} would see camera ${seen.id} and its operator. Move ${seen.id} behind ${seer.id}, beside it out of frame, or put ${seen.id} on a longer lens further back.`, { kind: 'cam', id: seen.on ? seer.id : seen.id }); } }
+    if (axis) { const s = rig.map(c => ({ c, side: sideOf(axis, c.pos) })).filter(x => x.side), pos = s.filter(x => x.side > 0), neg = s.filter(x => x.side < 0);
+      const few0 = pos.length <= neg.length ? pos : neg, liveOnly = few0.length === 1 && few0[0].c.on && out.some(x => x.title.startsWith('The camera is across'));
+      if (pos.length && neg.length && !liveOnly) { const few = pos.length <= neg.length ? pos : neg; problem(`Camera${few.length > 1 ? 's' : ''} ${few.map(x => x.c.id).join(', ')} across the 180° line`, `The rig straddles the ${axis.A.name}–${axis.B.name} line, so cutting between cameras flips screen direction. Bring ${few.map(x => x.c.id).join(', ')} round to the same side as the others.`, { kind: 'cam', id: few[0].c.id }); } } }
 
   // 3. coverage: a single on everyone who matters, once there is coverage to judge
   if (shots.length >= 2 && shots.some(s => s.code)) for (const person of doc.people.filter(p => !p.extra).slice(0, 6)) {
