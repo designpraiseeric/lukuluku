@@ -46,6 +46,13 @@ export const HELP = [
   { id: 'start', title: 'Start screen', short: 'Pick a scene to start from: indoor, outdoor, studio and the lab scenes, each a full set with cast, lights and an opening shot.',
     body: dl([['When it shows', 'The first time you open Stage, and whenever you choose Project ▸ Start screen or search for it.'], ['Cards', 'Each card shows the time of day, how many people and what the place is. Picking one loads it; Ctrl+Z goes back to the scene you had.'],
       ['Buttons', 'Continue my last scene (or Keep the current scene) closes it without changing anything. Take the 60-second tour walks round the screen.']]) },
+  { id: 'checks', title: 'Checks', short: 'What an editor, script supervisor or gaffer would flag: the 180° line, the 30° rule, coverage, gear in frame and mixed colour temperature.',
+    body: dl([['Where', 'At the top of Camera mode. The Camera button shows how many problems there are, and the status bar says so too; click it to jump there.'],
+      ['180° line', 'Drawn between the focus person and whoever they look at (else the nearest person). A saved shot, or the shot camera, on the other side from the rest of the coverage flips screen direction on the cut.'],
+      ['30° rule', 'Two saved shots in a row of the same person at the same size and lens, less than 30° apart, will cut as a jump.'],
+      ['Coverage', 'Once you have two or more saved shots: anyone without a medium shot or tighter of their own gets a note.'],
+      ['Gear in frame', 'A film light (stand, head, softbox) the shot camera can see.'], ['Colour temperature', 'Lights that are on and more than about 1500 K apart. Often a choice; the note just makes sure it is one.'],
+      ['Actions', 'Go to the shot recalls that saved shot; Select it selects the person or light.']]) },
   { id: 'quickstart', title: 'Your first shot in two minutes', short: 'Pick a scene, adjust people, frame, light, save the shot.',
     body: `<ol><li>Pick a scene from the menu at the top left (or start from <b>Empty stage</b>).</li>
     <li>Click a person in the viewport or in the Cast list. In <b>Selected</b> change their pose, outfit and where they look.</li>
@@ -239,6 +246,7 @@ export const HELP = [
 export const BIND = [
   ['#modes [data-mode]', 'modes'], ['#exportBtn', 'prompt'], ['#helpBtn', 'about'], ['#helpClose', 'about'],
   ['#searchBtn', 'palette'], ['#palBtn', 'palette'], ['#palQ', 'palette'], ['#palette .pit', 'palette'], ['#startBtn', 'start'], ['#start .scene', 'start'], ['#start [data-st]', 'start'],
+  ['[data-chk]', 'checks'], ['#stChecks', 'checks'],
   ['#vPlan', 'plan'], ['[data-a^="pl"]', 'plan'], ['[data-plot]', 'plan'], ['[data-lf="unit"]', 'unit'],
   ['#preset', 'preset'], ['#resetScene', 'reset'], ['#vShot', 'views'], ['#vStage', 'views'], ['#pReal', 'people-mode'], ['#pBlock', 'people-mode'],
   ['#projBtn', 'project'], ['#tourBtn', 'about'], ['#backLab2', 'classic'], ['#tour button', 'about'], ['#undo', 'undo'], ['#redo', 'undo'], ['#histBtn', 'history'], ['#quality', 'quality'], ['#keysBtn', 'keys'], ['#saveProj', 'saveproj'], ['#openProj', 'openproj'],
