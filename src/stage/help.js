@@ -40,6 +40,12 @@ export const HELP = [
       ['Move things', 'Tap to select; drag a person, light or set piece to move it. Each move is one undo step.'], ['Tool bar', 'Labels, Light throw and Camera cone switch those layers. PNG saves the plan on white. Plot sheet PDF builds an A4 sheet: the plan, the frame from the shot camera, the camera line, the cast and a gear list.'],
       ['Gear list', 'The camera with its lens, then the lights grouped by unit, kind, colour temperature and gel. Give a light a real <b>Unit</b> name (Light › Unit) and the list uses it.'], ['Limits', 'Room models that come with a location (the lab scenes S1–S5, the catalog street) are not drawn as walls yet; the people, lights and set pieces in them are.']]) },
   { id: 'unit', title: 'Unit', short: 'The real fixture this light stands for, e.g. Aputure 300d. Shown on the plan and in the plot sheet gear list.' },
+  { id: 'palette', title: 'Search (Ctrl+K)', short: 'One box that finds and runs anything: modes, views, actions, framings, every person, light and set piece, every scene and every page of this manual.',
+    body: dl([['Open it', '<b>Ctrl+K</b> (<b>Cmd+K</b> on a Mac), the Search button at the top, or Project ▸ Search on a phone.'], ['Use it', 'Type a few letters of anything: "lamp", "mama", "plot", "ecu", "rooftop", "gel". Arrow keys move, Enter runs it, Esc closes. Letters can skip: "pls" finds Plot sheet.'],
+      ['What it finds', 'Go to a mode or view; actions like Save shot, Plot sheet PDF and Copy the prompt; framings ECU to EWS; everyone and everything in the scene (selecting it); every scene; every page of this manual.']]) },
+  { id: 'start', title: 'Start screen', short: 'Pick a scene to start from: indoor, outdoor, studio and the lab scenes, each a full set with cast, lights and an opening shot.',
+    body: dl([['When it shows', 'The first time you open Stage, and whenever you choose Project ▸ Start screen or search for it.'], ['Cards', 'Each card shows the time of day, how many people and what the place is. Picking one loads it; Ctrl+Z goes back to the scene you had.'],
+      ['Buttons', 'Continue my last scene (or Keep the current scene) closes it without changing anything. Take the 60-second tour walks round the screen.']]) },
   { id: 'quickstart', title: 'Your first shot in two minutes', short: 'Pick a scene, adjust people, frame, light, save the shot.',
     body: `<ol><li>Pick a scene from the menu at the top left (or start from <b>Empty stage</b>).</li>
     <li>Click a person in the viewport or in the Cast list. In <b>Selected</b> change their pose, outfit and where they look.</li>
@@ -232,6 +238,7 @@ export const HELP = [
 /* ---------------- which control opens which section ---------------- */
 export const BIND = [
   ['#modes [data-mode]', 'modes'], ['#exportBtn', 'prompt'], ['#helpBtn', 'about'], ['#helpClose', 'about'],
+  ['#searchBtn', 'palette'], ['#palBtn', 'palette'], ['#palQ', 'palette'], ['#palette .pit', 'palette'], ['#startBtn', 'start'], ['#start .scene', 'start'], ['#start [data-st]', 'start'],
   ['#vPlan', 'plan'], ['[data-a^="pl"]', 'plan'], ['[data-plot]', 'plan'], ['[data-lf="unit"]', 'unit'],
   ['#preset', 'preset'], ['#resetScene', 'reset'], ['#vShot', 'views'], ['#vStage', 'views'], ['#pReal', 'people-mode'], ['#pBlock', 'people-mode'],
   ['#projBtn', 'project'], ['#tourBtn', 'about'], ['#backLab2', 'classic'], ['#tour button', 'about'], ['#undo', 'undo'], ['#redo', 'undo'], ['#histBtn', 'history'], ['#quality', 'quality'], ['#keysBtn', 'keys'], ['#saveProj', 'saveproj'], ['#openProj', 'openproj'],

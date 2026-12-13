@@ -8,7 +8,8 @@ import { applyPose } from './characters.js';
 import { prefetchAll, syncReal } from './real.js';
 import { PoseEditor, HANDS } from './poseedit.js';
 import { initLookPanel } from './lookpanel.js';
-import { initHelp } from './help.js';
+import { initHelp, HELP } from './help.js';
+import { initPalette, startScreen } from './palette.js';
 import { draw as drawPlan, fit as planFit, bounds as planBounds, hit as planHit, plotSheetPDF } from './plan.js';
 let planOn = false, planDirty = true, planView = null, planDrag = null; const planOpts = { labels: true, throwOn: true, coneOn: true }; // Plan view state
 let mode = 'set', helpOpen = false; // current mode (Set, Cast, Light, Camera, Look, Prompt) and whether the manual is showing
@@ -615,7 +616,7 @@ const canSave = () => !!downloads || !window.claude;
 function renderAll() { $('#preset').value = doc.preset; renderLists(); renderInspector(); renderCam(); if ($('#p-shots').classList.contains('on')) renderShots(); if ($('#p-prompt').classList.contains('on')) renderPrompt(); renderTools(); hudSoon(); }
 
 /* ---------------- boot ---------------- */
-let start = null; try { const s = localStorage.getItem(LS); if (s) { const d = JSON.parse(s); if (d && d.v === 1 && d.people) start = d; } } catch (_) { }
+let hadSaved = false; let start = null; try { const s = localStorage.getItem(LS); if (s) { const d = JSON.parse(s); if (d && d.v === 1 && d.people) { start = d; hadSaved = true; } } } catch (_) { }
 if (start) PID = 1 + Math.max(0, ...start.people.map(p => +String(p.id).slice(1) || 0));
 const hashPreset = location.hash.slice(1); if (PRESETS[hashPreset]) start = newDoc(hashPreset);
 // Opened from Torific with a shot to frame: a fresh scene set up from the shot. The scene saved on this device is kept aside, and "Back to my scene" restores it.
@@ -692,7 +693,8 @@ function tour(i = 0) { let el = document.getElementById('tour'); if (!el) { el =
   card.querySelector('[data-t-next]').onclick = () => tour(i + 1); card.querySelector('[data-t-skip]').onclick = () => tour(TOUR.length); card.querySelector('[data-t-next]').focus(); }
 $('#tourBtn').onclick = () => setTimeout(() => tour(0), 50);
 addEventListener('keydown', (e) => { const t = document.getElementById('tour'); if (t && !t.hidden && e.key === 'Escape') tour(TOUR.length); }, true);
-try { if (!localStorage.getItem('lukuluku-tour') && !FIXEDQ) setTimeout(() => tour(0), 2500); } catch (_) { }
+/* first open: the start screen (a scene picker) instead of the tour; the tour is one click away on it */
+try { if (!localStorage.getItem('lukuluku-start') && !FIXEDQ && !TOR && !PRESETS[hashPreset]) setTimeout(() => { showStart(true); try { localStorage.setItem('lukuluku-start', '1'); } catch (_) { } }, 700); } catch (_) { }
 
 
 /* ---------------- moving shots: timeline ---------------- */
@@ -729,6 +731,29 @@ $('#p-cam').addEventListener('change', (e) => { const t = e.target;
 $('#p-cam').addEventListener('click', (e) => { if (e.target.closest('[data-sd-go]')) shotFrame(); if (e.target.closest('[data-sd-clear]')) { delete doc.cam.shot; renderCam(); commit('Shot design cleared'); } });
 const help = initHelp({ pane: $('#p-help'), showTab });
 $('#helpBtn').onclick = () => help.go('screen');
+/* ---------------- start screen and command palette ---------------- */
+function loadScene(k) { if (!PRESETS[k]) return; const p = $('#preset'); p.value = k; p.dispatchEvent(new Event('change')); }
+function sceneCards() { return Object.entries(PRESETS).map(([key, v]) => ({ key, label: v.label, sky: v.env?.sky || 'studio', group: /^S\d/.test(key) ? 'Lab scenes' : v.env?.span ? 'Outdoor' : ['empty', 'portrait'].includes(key) ? 'Studio' : 'Indoor',
+  line: [(v.people || []).length ? `${v.people.length} ${v.people.length === 1 ? 'person' : 'people'}` : '', (v.desc || '').split(/[:;]/)[0].replace(/^an? /, '')].filter(Boolean).join(' · ') })); }
+function showStart(first) { startScreen({ scenes: sceneCards(), canContinue: first ? hadSaved : true, contLabel: first ? 'Continue my last scene' : 'Keep the current scene', onPick: loadScene, onContinue: () => { }, onTour: () => setTimeout(() => tour(0), 60) }); }
+$('#startBtn').onclick = () => showStart(false);
+const palette = initPalette({ items: () => {
+  const it = [], add = (group, label, run, o = {}) => it.push({ group, label, run, ...o });
+  for (const [m, l] of [['set', 'Set'], ['cast', 'Cast'], ['light', 'Light'], ['camera', 'Camera'], ['look', 'Look'], ['prompt', 'Prompt']]) add('Go to', l + ' mode', () => setMode(m), { top: 1 });
+  add('Go to', 'Shot view', () => setView('shot'), { top: 1, keys: 'V' }); add('Go to', 'Stage view', () => setView('stage'), { top: 1, keys: 'V' }); add('Go to', 'Plan view', () => setView('plan'), { top: 1 });
+  add('Actions', 'Save shot', () => saveShot(), { top: 1 }); add('Actions', 'Add a person', () => { setMode('cast'); $('#addPerson').click(); }, { top: 1 }); add('Actions', 'Plot sheet PDF', () => exportPlotSheet(), { top: 1 });
+  add('Actions', 'Copy the prompt for this shot', () => { setMode('prompt'); setTimeout(() => $('#pCopy')?.click(), 30); }, { top: 1 }); add('Actions', 'Plan PNG', () => exportPlanPNG()); add('Actions', 'Moving shot timeline', () => tlOpen(true));
+  add('Actions', 'Thirds guide on / off', () => { $('#thirds').classList.toggle('on'); placeThirds(); renderTools(); }); add('Actions', 'Undo', () => undo(), { keys: 'Ctrl Z' }); add('Actions', 'Redo', () => redo(), { keys: 'Ctrl ⇧ Z' }); add('Actions', 'History', () => $('#histBtn').click(), { keys: 'Ctrl H' });
+  add('Actions', doc.realPeople !== false ? 'Switch to blocking figures' : 'Switch to realistic people', () => setReal(doc.realPeople === false));
+  add('Project', 'Start screen: pick a scene', () => showStart(false), { top: 1 }); add('Project', 'Save project (.json)', () => $('#saveProj').click()); add('Project', 'Open project…', () => $('#openProj').click()); add('Project', 'Reset scene', () => $('#resetScene').click());
+  add('Project', 'Take the tour', () => tour(0)); add('Project', 'Keyboard shortcuts', () => $('#keysBtn').click(), { keys: '?' });
+  Object.keys(FRAMES).forEach((k, i) => add('Frame', `Frame ${k}`, () => quickFrame(k), { keys: String(i + 1), hint: 'the selected person, or the focus' }));
+  for (const p of doc.people) add('Select', p.name, () => select(p.id, true), { hint: 'Person · ' + CH.poseLabel(p) });
+  for (const o of doc.objects.filter(o => KIT[o.type])) add('Select', o.label || KIT[o.type].label, () => select(o.id, true), { hint: isLight(o.type) ? 'Light · ' + (lightState(o).on ? 'on' : 'off') : 'Set piece' });
+  for (const s of sceneCards()) add('Scenes', s.label, () => loadScene(s.key), { hint: s.line });
+  for (const h of HELP.filter(h => h.id)) add('Manual', h.title, () => help.go(h.id), { hint: h.short });
+  return it; } });
+$('#searchBtn').onclick = () => palette.open(); $('#palBtn').onclick = () => palette.open();
 setMode((() => { try { return localStorage.getItem('lukuluku-mode'); } catch (_) { return null; } })() || 'set'); vhint();
 if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
 }
