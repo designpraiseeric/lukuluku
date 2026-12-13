@@ -6,6 +6,7 @@ import { buildPerson, applyPose, lookAtPoint, defaultPerson } from './characters
 import { attachReal, detachReal } from './real.js';
 import { buildObject, KIT, setBuildNight } from './sets.js';
 import { setOnLocationLoaded } from './locations.js';
+import { sensorOf, exposureEV } from './exposure.js';
 
 export const OPTICS = { O5: { f: 14, N: 4, fisheye: .32 }, O2: { f: 24, N: 8 }, O1: { f: 40, N: 2.8 }, O7: { f: 50, N: 2, bokeh: 'hex' }, O4: { f: 50, N: 2.8, bokeh: 'oval', ana: 1 }, O6: { f: 85, N: 1.4 }, O3: { f: 135, N: 2.8 } };
 export const SENSOR_W = 24.89;
@@ -88,7 +89,7 @@ export class Engine {
     const c = this.doc.cam, O = OPTICS[c.O || this.doc.look.O] || OPTICS.O1, ar = parseFloat(this.doc.look.A);
     this.shotCam.position.fromArray(c.pos); this.shotCam.up.set(0, 1, 0); this.shotCam.lookAt(new THREE.Vector3().fromArray(c.target));
     if (c.roll) this.shotCam.rotateZ(c.roll * D2R);
-    const hfov = 2 * Math.atan(SENSOR_W / 2 / O.f) * (O.fisheye ? 1.18 : 1), vfov = 2 * Math.atan(Math.tan(hfov / 2) / ar);
+    const hfov = 2 * Math.atan(sensorOf(c) / 2 / O.f) * (O.fisheye ? 1.18 : 1), vfov = 2 * Math.atan(Math.tan(hfov / 2) / ar);
     this.shotCam.fov = vfov / D2R; this.shotCam.aspect = ar; this.shotCam.updateProjectionMatrix(); this.camHelper.update();
   }
   focusDistance() {
@@ -228,8 +229,8 @@ export class Engine {
     const O = OPTICS[this.doc.cam.O || this.doc.look.O] || OPTICS.O1, u = this.dofM.uniforms, isShot = cam === this.shotCam && !opts.noDof;
     const zf = this.focusDistance(); const fmm = O.f;
     u.tex.value = this.rt.texture; u.dep.value = this.rt.depthTexture; u.near.value = cam.near; u.far.value = cam.far; u.zf.value = zf;
-    u.k.value = isShot ? (fmm / (this.doc.cam.N || O.N)) * fmm / Math.max(zf * 1000 - fmm, 1) / SENSOR_W * W : 0; u.maxR.value = 26 * W / 1536;
-    u.expo.value = this.doc.look.exp || 0; u.barrel.value = isShot ? (O.fisheye || 0) : 0; u.shape.value = O.bokeh === 'hex' ? 1 : O.bokeh === 'oval' ? 2 : 0; u.px.value.set(1 / W, 1 / H);
+    u.k.value = isShot ? (fmm / (this.doc.cam.N || O.N)) * fmm / Math.max(zf * 1000 - fmm, 1) / sensorOf(this.doc.cam) * W : 0; u.maxR.value = 26 * W / 1536;
+    u.expo.value = (this.doc.look.exp || 0) + (isShot ? exposureEV(this.doc.cam, O.N) : 0); u.barrel.value = isShot ? (O.fisheye || 0) : 0; u.shape.value = O.bokeh === 'hex' ? 1 : O.bokeh === 'oval' ? 2 : 0; u.px.value.set(1 / W, 1 / H);
     R.setRenderTarget(this.lin); R.render(this.dofS, this.qCam);
     const look = { ...this.doc.look, O: this.doc.cam.O || this.doc.look.O, A: (W / H).toFixed(2) };
     if (opts.plain) { look.M = 'M0'; look.D = 'D0'; look.K = 'K0'; }

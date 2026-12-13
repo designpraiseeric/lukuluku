@@ -11,6 +11,7 @@ import { initLookPanel } from './lookpanel.js';
 import { initHelp, HELP } from './help.js';
 import { initPalette, startScreen } from './palette.js';
 import { runChecks } from './checks.js';
+import { BODIES, ISOS, FPS, ANGLES, NDS, bodyOf, sensorOf, exposureOf, exposureEV, exposureAdvice, shutterLabel, cameraLine } from './exposure.js';
 import { ensureCams, allCams, switchCam, addCam, removeCam, fovOf, LETTERS } from './cams.js';
 import { draw as drawPlan, fit as planFit, view as planMake, bounds as planBounds, hit as planHit, plotSheetPDF } from './plan.js';
 import { LOCATION_KIT } from './locations.js';
@@ -360,6 +361,7 @@ function renderCam() {
     ${row('Camera height', `<input type="number" step=".05" data-camf="height" value="${camH.toFixed(2)}"> `)}
     ${row('Aspect', `<select data-look-s="A">${opt(Object.entries(CAT.aspect).map(([k, v]) => [k, v.name]), L.A)}</select>`)}
   </div>
+  ${expHTML()}
   <div class="sec"><h2>Lighting <span class="code">${L.L}</span></h2>${btns('L', CAT.lighting, L.L)}
     <div class="btns" style="margin-top:6px"><button data-a="bakeRig" title="Replace this lighting look's built-in rig with real lights in the scene that you can move and adjust">${doc.look.L === 'LX' ? 'Lights are editable' : 'Make these lights editable'}</button></div><label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:6px"><input type="checkbox" id="rigLock" ${L.rigFrom ? 'checked' : ''}> Lock the lighting to the set (keeps the key on the same side across coverage)</label><div class="note">${esc(CAT.lighting[L.L].recipe)}${CAT.lighting[L.L].ref ? ' <i>' + esc(CAT.lighting[L.L].ref) + '</i>' : ''}</div></div>
   <div class="sec"><h2>Atmosphere</h2>${btns('H', CAT.atmosphere, L.H)}</div>
@@ -375,6 +377,23 @@ function camsHTML() { const cs = allCams(doc), many = cs.length > 1;
       ${cs.length < LETTERS.length ? `<button data-a="camAdd" title="Add another camera on this setup">+ Camera ${LETTERS[cs.length]}</button>` : ''}</div>
     ${many ? `<div class="btns" style="margin-top:6px"><button data-a="saveSetup" class="pri" title="Save one shot per camera, all on one setup number">Save setup (${cs.map(c => c.id).join(' + ')})</button><button data-a="camRm" title="Remove the live camera">Remove ${doc.camId}</button></div>` : ''}
     <div class="hint">${many ? `Camera ${doc.camId} is live: the picture, lens and framing below are its. The others show on the plan and in Checks.` : 'Add a B camera to shoot two angles at once. It starts beside this one on a longer lens.'}</div></div>`; }
+function expHTML() { const c = doc.cam, B = bodyOf(c), O = OPTICS[c.O] || OPTICS.O1, e = exposureOf(c, O.N), ev = exposureEV(c, O.N);
+  const sel = (f, list, val, lab = v => v) => `<select data-exp="${f}">${list.map(v => `<option value="${v}" ${+v === +val ? 'selected' : ''}>${lab(v)}</option>`).join('')}</select>`;
+  return `<div class="sec" id="expSec"><h2>Camera body &amp; exposure <span class="code">${B ? esc(B.short) : 'off'}</span></h2>
+    ${row('Body', `<select data-exp="body"><option value="">None: Super 35 framing, no exposure</option>${Object.entries(BODIES).map(([k, b]) => `<option value="${k}" ${c.body === k ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>`)}
+    ${B ? `${row('ISO', sel('iso', [...new Set([...ISOS, ...B.iso])].sort((a, b) => a - b), e.iso, v => B.iso.includes(+v) ? `${v} (native)` : v))}
+    ${row('Frame rate', sel('fps', FPS, e.fps, v => `${v} fps`))}
+    ${row('Shutter', sel('angle', ANGLES, e.angle, v => `${v}° · ${shutterLabel({ angle: +v, fps: e.fps })}`))}
+    ${row('ND', sel('nd', NDS, e.nd, v => +v ? `ND ${(+v).toFixed(1)} (${Math.round(+v / .3)} stop${+v === .3 ? '' : 's'})` : 'None'))}
+    <div class="meter ${Math.abs(ev) < .35 ? 'ok' : ev > 0 ? 'over' : 'under'}"><b>${ev >= 0 ? '+' : '−'}${Math.abs(ev).toFixed(1)} EV</b> <span>${esc(exposureAdvice(c, O.N))}</span></div>
+    <div class="hint">Stop (in Lens) counts too. Sensor ${B.w} mm: the ${O.f}mm frames like a ${Math.round(O.f * 24.89 / B.w)}mm on Super 35, and depth of field follows the sensor.</div>` : `<div class="hint">Pick a body to frame for its sensor and to expose with ISO, shutter, stop and ND. Reference: ISO 800, 180° at 24 fps, no ND, at the lens’s own stop (T${O.N}).</div>`}</div>`; }
+function setExp(f, v) { const c = doc.cam, O = OPTICS[c.O] || OPTICS.O1;
+  if (f === 'body') { const w0 = sensorOf(c); if (v) c.body = v; else { delete c.body; delete c.iso; delete c.fps; delete c.angle; delete c.nd; }
+    const w1 = sensorOf(c); if (Math.abs(w1 - w0) > .01) { const fp = engine.focusPerson(), anchor = fp ? engine.headPos(fp) : new THREE.Vector3().fromArray(c.target), p = new THREE.Vector3().fromArray(c.pos), sh = p.clone().sub(anchor).multiplyScalar(w0 / w1).add(anchor).sub(p);
+      c.pos = p.add(sh).toArray(); c.target = new THREE.Vector3().fromArray(c.target).add(sh).toArray(); syncOrbit(); toast(`Camera moved to keep the framing on the ${(w1 / 24.89 * 100).toFixed(0)}% sensor`); }
+    if (v && !c.iso) c.iso = BODIES[v].iso[0]; }
+  else c[f] = +v;
+  engine.applyLook(); renderCam(); commit(); hudSoon(); }
 function camSwitched(msg) { syncOrbit(); engine.applyLook(); keepFraming.prev = doc.cam.O; renderCam(); commit(); hudSoon(); planDirty = true; if (msg) toast(msg); }
 $('#p-cam').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.camsw) { if (switchCam(doc, b.dataset.camsw)) camSwitched(`Camera ${doc.camId} is live`); return; }
@@ -398,7 +417,8 @@ $('#p-cam').addEventListener('input', e => { const t = e.target;
   if (t.dataset.camf === 'height') { const v = +t.value; if (!isNaN(v)) { const dy = v - doc.cam.pos[1]; doc.cam.pos[1] = v; doc.cam.target[1] += dy; syncOrbit(); relight(); } } });
 $('#p-cam').addEventListener('change', e => { const t = e.target;
   if (t.id === 'rigLock') { if (t.checked) { const fp = engine.focusPerson(); doc.look.rigFrom = engine.shotCam.position.toArray(); doc.look.rigAt = fp?.name || null; doc.look.rigTarget = [...doc.cam.target]; } else { delete doc.look.rigFrom; delete doc.look.rigAt; delete doc.look.rigTarget; } engine.applyLook(); commit(); return; }
-  if (t.dataset.camf === 'N') { doc.cam.N = +t.value; }
+  if (t.dataset.exp) { setExp(t.dataset.exp, t.value); return; }
+  if (t.dataset.camf === 'N') { doc.cam.N = +t.value; if (bodyOf(doc.cam)) { const x = $('#expSec'); if (x) x.outerHTML = expHTML(); } }
   if (t.dataset.camf === 'wild') { doc.cam.wild = t.checked; }
   if (t.dataset.camf === 'focus') { doc.cam.focus = t.value || null; engine.applyLook(); }
   if (t.dataset.lookS === 'exp') {}

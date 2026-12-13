@@ -15,6 +15,7 @@ const angLerp = (a, b, u) => { let d = ((b - a + 540) % 360) - 180; return a + d
 const cr = (p0, p1, p2, p3, u) => { const u2 = u * u, u3 = u2 * u; return .5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u3); };
 const cr3 = (a, b, c, d, u) => [0, 1, 2].map((i) => cr(a[i], b[i], c[i], d[i], u));
 const ease = (u) => u * u * (3 - 2 * u);
+const pulled = new WeakSet();   // cameras whose focus distance a focus pull set (cleared when the pull ends)
 
 export function captureKey(engine, t) {
   const doc = engine.doc; const c = doc.cam;
@@ -35,7 +36,7 @@ export function applyAt(engine, t, hooks = {}) {
   // camera: smooth path through the keys
   const P = (j) => ks[Math.max(0, Math.min(ks.length - 1, j))].cam;
   const a = P(i - 2), b = P(i - 1), c = P(i), d = P(i + 1);
-  const cam = doc.cam;
+  const cam = doc.cam; let pulling = false;
   if (i <= 0) { Object.assign(cam, clone(k0.cam)); }
   else if (i >= ks.length) { Object.assign(cam, clone(ks[ks.length - 1].cam)); }
   else { cam.pos = cr3(a.pos, b.pos, c.pos, d.pos, uc); cam.target = cr3(a.target, b.target, c.target, d.target, uc); cam.roll = lerp(b.roll || 0, c.roll || 0, uc); cam.O = uc < .5 ? b.O : c.O; cam.focus = uc < .5 ? b.focus : c.focus; }
@@ -56,6 +57,12 @@ export function applyAt(engine, t, hooks = {}) {
     if (Math.abs((o.stops || 0) - stops) > .01) { o.stops = +stops.toFixed(2); relight = true; } }
   for (const id of repose) engine.rebuild(id);
   hooks.cam && hooks.cam(); if (relight || repose.length) hooks.relight && hooks.relight(); engine.dirty = true;
+  // focus pull: when the focus changes between two keys, rack smoothly from one person to the other across the move
+  if (i > 0 && i < ks.length && b.focus && c.focus && b.focus !== c.focus && engine.person(b.focus) && engine.person(c.focus)) {
+    const at = new THREE.Vector3().fromArray(cam.pos), d0 = engine.headPos(engine.person(b.focus))?.distanceTo(at), d1 = engine.headPos(engine.person(c.focus))?.distanceTo(at);
+    if (d0 && d1) { cam.focusDist = d0 + (d1 - d0) * ease(u); cam.focus = u < .5 ? b.focus : c.focus; pulling = true; } }
+  if (!pulling && cam.focusDist && pulled.has(cam)) cam.focusDist = null;
+  if (pulling) pulled.add(cam); else pulled.delete(cam);
 }
 
 /* the motion in words, for video prompts */

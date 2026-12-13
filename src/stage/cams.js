@@ -1,7 +1,8 @@
 /* Lukuluku Stage: cameras A, B, C… on one setup.
    doc.cam is always the live camera and doc.camId its letter ('A' by default); the other cameras wait in doc.cams
    as { id, pos, target, O, N, focus, roll, … }. Switching swaps the live camera into the rig and the chosen one out. */
-import { OPTICS, SENSOR_W } from './engine.js';
+import { OPTICS } from './engine.js';
+import { sensorOf } from './exposure.js';
 
 const D2R = Math.PI / 180;
 export const LETTERS = 'ABCDEF';
@@ -15,7 +16,7 @@ export function allCams(doc) { ensureCams(doc); return [{ ...doc.cam, id: doc.ca
 
 /* horizontal / vertical field of view in degrees for a camera at an aspect ratio */
 export function fovOf(cam, look) { const O = OPTICS[cam.O || look.O] || OPTICS.O1, ar = parseFloat(look.A) || 2.39;
-  const h = 2 * Math.atan(SENSOR_W / 2 / O.f) * (O.fisheye ? 1.18 : 1); return { h: h / D2R, v: 2 * Math.atan(Math.tan(h / 2) / ar) / D2R }; }
+  const h = 2 * Math.atan(sensorOf(cam) / 2 / O.f) * (O.fisheye ? 1.18 : 1); return { h: h / D2R, v: 2 * Math.atan(Math.tan(h / 2) / ar) / D2R }; }
 
 /* make another camera live. Returns false if there is no such camera or it is already live. */
 export function switchCam(doc, id) { ensureCams(doc); if (id === doc.camId) return false; const i = doc.cams.findIndex(c => c.id === id); if (i < 0) return false;
