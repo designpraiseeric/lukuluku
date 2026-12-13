@@ -248,11 +248,11 @@ export function outdoorPresets(O) {
       cam: { pos: [.6, 1.55, -5.5], target: [-1.6, 1.3, 4], O: 'O1' }, look: { L: 'LX', H: 'H1', C: 'C5' },
     },
     rooftop: {
-      label: 'Rooftop at night', outdoor: 1, env: { sky: 'night', ambient: .14, span: 25 },
+      label: 'Rooftop at night', outdoor: 1, env: { sky: 'night', ambient: .32, span: 25 },
       desc: 'a flat concrete rooftop at night above Lagos Island, water tanks and AC units, the city skyline glittering behind, a warm work lamp',
       objects: () => [O('rooftop', 0, 0, 0, { size: [16, 1.1, 12] }), O('tower', -40, -60, 0, { size: [22, 70, 22], y: -40 }), O('tower', 35, -90, 0, { size: [26, 95, 26], y: -40 }),
         O('building', 25, -25, 0, { size: [14, 9, 10], y: -40 }), O('skyline', 0, -400, 0, { size: [1000, 120, 1], y: -40 }),
-        O('floorlamp', 2.6, -1.2, 0, { label: 'Work lamp', I: 9 }), O('stool', 1.5, 1.2, 0)],
+        O('floorlamp', 1.7, -2.1, 0, { label: 'Work lamp', I: 9, stops: 2 }), O('stool', 1.5, 1.2, 0)],
       people: [{ name: 'Dayo', age: 'young', sex: 'm', skin: 's3', heritage: 'yoruba', costume: 'jacket_jeans', c1: 'charcoal', c2: 'denim', hair: 'twists', pose: 'arms_crossed', pos: [-.4, -3.4], rotY: 30, lookAt: 'Zainab' },
         { name: 'Zainab', age: 'young', sex: 'f', skin: 's5', heritage: 'hausa', costume: 'kaftan', c1: 'navy', c2: 'gold', headwear: 'hijab', pose: 'stand', pos: [.9, -3.1], rotY: -40, lookAt: 'Dayo' }],
       cam: { frame: ['Dayo', 'Zainab'], size: 'MWS', O: 'O2', az: -15 }, look: { L: 'L8', H: 'H0', C: 'C5' },

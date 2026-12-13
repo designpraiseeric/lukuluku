@@ -13,17 +13,22 @@ const THEMES = {
 const rot = (x, z, r) => [x * Math.cos(r) + z * Math.sin(r), -x * Math.sin(r) + z * Math.cos(r)];
 const footprint = (o) => { const [w, , d] = o.size, r = o.rotY || 0; return [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, z]) => { const [a, b] = rot(x, z, r); return [o.pos[0] + a, o.pos[2] + b]; }); };
 const insidePts = (pts, x, z) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
-const WALLS = new Set(['wall', 'doorwall', 'windowwall']);
+const WALLS = new Set(['wall', 'doorwall', 'windowwall']), LOCS = new Set(['loc_room', 'loc_street']);
 const lightHex = (o) => { const S = lightState(o), L = KIT[o.type].light; return S.K ? '#' + kelvinRGB(S.K).getHexString() : (o.lightColor || L.color); };
 function spotDir(o) { const L = KIT[o.type].light; if (L.kind === 'spotsun') { const [a, b] = rot(0, 1, o.rotY || 0); return [a, b]; }
   if (L.kind !== 'spot') return null; if (o.aim) { const dx = o.aim[0] - o.pos[0], dz = o.aim[2] - o.pos[2], n = Math.hypot(dx, dz) || 1; return [dx / n, dz / n]; }
   const [a, b] = rot(0, KIT[o.type].film ? 3 : 1, o.rotY || 0), n = Math.hypot(a, b) || 1; return [a / n, b / n]; }
 
 /* the scene's extent in metres: footprints, people and the camera (floors only if nothing else is there) */
-export function bounds(doc, cam) {
+export function bounds(doc, cam, shapes = []) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; const add = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
-  const objs = doc.objects.filter(o => KIT[o.type] && o.type !== 'floor' && Math.max(o.size[0], o.size[2]) < 40);
+  // focus on where the action is: the cast and the camera; set pieces count only within reach of them (a skyline 400 m away does not shrink the plan)
+  const anchors = doc.people.map(p => [p.pos[0], p.pos[1]]).concat(cam ? [[cam.pos[0], cam.pos[2]]] : []);
+  const cx = anchors.length ? anchors.reduce((s, a) => s + a[0], 0) / anchors.length : 0, cz = anchors.length ? anchors.reduce((s, a) => s + a[1], 0) / anchors.length : 0;
+  const R = Math.max(8, 1.6 * Math.max(0, ...anchors.map(a => Math.hypot(a[0] - cx, a[1] - cz)))), near = (x, z) => Math.hypot(x - cx, z - cz) <= R;
+  const objs = doc.objects.filter(o => KIT[o.type] && o.type !== 'floor' && Math.max(o.size[0], o.size[2]) < 40 && !LOCS.has(o.type) && near(o.pos[0], o.pos[2]));
   for (const o of objs) footprint(o).forEach(([x, z]) => add(x, z));
+  for (const sh of shapes) if (sh.kind !== 'floor') (sh.pts || sh.line).forEach(([x, z]) => { if (near(x, z)) add(x, z); });
   for (const p of doc.people) add(p.pos[0], p.pos[1]);
   if (cam) add(cam.pos[0], cam.pos[2]);
   if (!isFinite(x0)) for (const o of doc.objects.filter(o => o.type === 'floor')) footprint(o).forEach(([x, z]) => add(x, z));
@@ -32,8 +37,9 @@ export function bounds(doc, cam) {
 }
 
 /* fit a bounds box into W×H pixels (with a margin for labels) */
+export function view(s, ox, oz, W, H) { return { s, ox, oz, W, H, to: (x, z) => [ox + x * s, oz + z * s], from: (px, py) => [(px - ox) / s, (py - oz) / s] }; }
 export function fit(b, W, H, margin = 48) { const s = Math.min((W - margin * 2) / (b.x1 - b.x0), (H - margin * 2) / (b.z1 - b.z0));
-  const ox = W / 2 - s * (b.x0 + b.x1) / 2, oz = H / 2 - s * (b.z0 + b.z1) / 2; return { s, ox, oz, W, H, to: (x, z) => [ox + x * s, oz + z * s], from: (px, py) => [(px - ox) / s, (py - oz) / s] }; }
+  return view(s, W / 2 - s * (b.x0 + b.x1) / 2, H / 2 - s * (b.z0 + b.z1) / 2, W, H); }
 
 /* draw the plot. opts: { view (from fit), cam {pos, target, hfov}, selected, theme, labels, throwOn, coneOn, lens } */
 export function draw(ctx, doc, opts) {
@@ -47,14 +53,18 @@ export function draw(ctx, doc, opts) {
   const objs = doc.objects.filter(o => KIT[o.type]);
   // floors
   for (const o of objs.filter(o => o.type === 'floor')) { poly(footprint(o)); ctx.fillStyle = T.floor; ctx.fill(); }
+  const shapes = opts.shapes || []; for (const sh of shapes.filter(x => x.kind === 'floor')) { poly(sh.pts); ctx.fillStyle = T.floor; ctx.fill(); }
   // light throw (under everything else)
   if (opts.throwOn !== false) for (const o of objs.filter(o => isLight(o.type))) { const S = lightState(o); if (!S.on) continue; const [px, py] = to(o.pos[0], o.pos[2]), col = lightHex(o), L = KIT[o.type].light, dir = spotDir(o);
     const reach = Math.min(8, (L.kind === 'spot' || L.kind === 'spotsun' ? 4.5 : 1.8) * Math.pow(1.25, S.stops) * (KIT[o.type].film ? 1.3 : 1)) * s;
     const g = ctx.createRadialGradient(px, py, 0, px, py, reach); g.addColorStop(0, col + (opts.theme === 'light' ? '55' : '66')); g.addColorStop(1, col + '00'); ctx.fillStyle = g;
     if (dir) { const a = Math.atan2(dir[1], dir[0]), half = Math.min(80, (L.kind === 'spotsun' ? 20 : S.beam / 2)) * D2R; ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, reach, a - half, a + half); ctx.closePath(); ctx.fill(); }
     else { ctx.beginPath(); ctx.arc(px, py, reach, 0, Math.PI * 2); ctx.fill(); } }
+  // location models (walls, openings, fittings read from their meshes)
+  for (const sh of shapes) { if (sh.kind === 'floor') continue; if (sh.kind === 'door' || sh.kind === 'window') { const [a, b] = sh.line, [ax, ay] = to(a[0], a[1]), [bx, by] = to(b[0], b[1]); ctx.strokeStyle = sh.kind === 'door' ? T.bg : '#8fb4ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); continue; }
+    poly(sh.pts); ctx.fillStyle = sh.kind === 'wall' ? T.wall : T.piece; ctx.fill(); if (sh.kind === 'piece') { ctx.strokeStyle = T.pieceLine; ctx.lineWidth = 1; ctx.stroke(); } }
   // walls and set pieces
-  for (const o of objs.filter(o => o.type !== 'floor' && !isLight(o.type))) { const fp = footprint(o); poly(fp);
+  for (const o of objs.filter(o => o.type !== 'floor' && !isLight(o.type) && !LOCS.has(o.type))) { const fp = footprint(o); poly(fp);
     if (WALLS.has(o.type)) { ctx.fillStyle = T.wall; ctx.fill();
       if (o.type !== 'wall') { const r = o.rotY || 0, w = o.type === 'doorwall' ? Math.min(1.0, o.size[0] * .4) : Math.min(1.6, o.size[0] * .5), x0 = (o.type === 'doorwall' ? o.doorX : o.winX) ?? 0;
         const a = rot(x0 - w / 2, 0, r), b = rot(x0 + w / 2, 0, r), [ax, ay] = to(o.pos[0] + a[0], o.pos[2] + a[1]), [bx, by] = to(o.pos[0] + b[0], o.pos[2] + b[1]);
@@ -96,7 +106,7 @@ export function hit(doc, view, px, py) { const [x, z] = view.from(px, py), tol =
   const ps = doc.people.filter(p => Math.hypot(p.pos[0] - x, p.pos[1] - z) < Math.max(.3, tol)); if (ps.length) return ps[0].id;
   const ls = doc.objects.filter(o => KIT[o.type] && isLight(o.type) && Math.hypot(o.pos[0] - x, o.pos[2] - z) < Math.max(.25, tol)); if (ls.length) return ls[0].id;
   const inside = (pts) => insidePts(pts, x, z);
-  const os = doc.objects.filter(o => KIT[o.type] && o.type !== 'floor' && !isLight(o.type) && Math.max(o.size[0], o.size[2]) < 40 && inside(footprint(o))).sort((a, b) => (WALLS.has(a.type) - WALLS.has(b.type)) || (a.size[0] * a.size[2] - b.size[0] * b.size[2]));
+  const os = doc.objects.filter(o => KIT[o.type] && o.type !== 'floor' && !isLight(o.type) && !LOCS.has(o.type) && (WALLS.has(o.type) || o.size[0] * o.size[2] <= 25) && inside(footprint(o))).sort((a, b) => (WALLS.has(a.type) - WALLS.has(b.type)) || (a.size[0] * a.size[2] - b.size[0] * b.size[2]));
   return os[0]?.id || null; }
 
 /* gear list: the camera, then lights grouped by unit, kind, colour temperature, gel and on/off */
@@ -107,10 +117,10 @@ export function gearList(doc, lens) { const rows = [{ item: 'Camera A', note: le
   return rows; }
 
 /* the plot sheet: A4 landscape. Plan on the left; title, frame, cast, camera and gear list on the right */
-export async function plotSheetPDF({ title, doc, cam, lens, shotLine, frame, frameAr, castLines }) {
+export async function plotSheetPDF({ title, doc, cam, shapes = [], lens, shotLine, frame, frameAr, castLines }) {
   const jsPDF = await loadJsPDF(); const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }); const PW = 297, PH = 210, M = 10, LW = 178, RX = M + LW + 8, RW = PW - RX - M;
   const cv = document.createElement('canvas'); const pxmm = 7; cv.width = LW * pxmm; cv.height = (PH - M * 2) * pxmm; const ctx = cv.getContext('2d');
-  const v = fit(bounds(doc, cam), cv.width, cv.height, 70); draw(ctx, doc, { view: v, cam, theme: 'light', lens, names: true, font: 'Helvetica, Arial, sans-serif' });
+  const v = fit(bounds(doc, cam, shapes), cv.width, cv.height, 70); draw(ctx, doc, { view: v, cam, shapes, theme: 'light', lens, names: true, font: 'Helvetica, Arial, sans-serif' });
   pdf.addImage(cv.toDataURL('image/jpeg', .9), 'JPEG', M, M, LW, PH - M * 2); pdf.setDrawColor(200); pdf.rect(M, M, LW, PH - M * 2);
   let y = M + 5; pdf.setTextColor(20); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.text(pdf.splitTextToSize(title, RW).slice(0, 2), RX, y); y += 6;
   pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(110); pdf.text(`Plot sheet · Lukuluku Stage · ${new Date().toLocaleDateString()}`, RX, y); y += 5;
