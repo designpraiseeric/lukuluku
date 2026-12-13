@@ -121,7 +121,8 @@ function select(id, fromList) { if (pose.on && pose.p && pose.p.id !== id) poseE
 
 /* ---------------- views ---------------- */
 function setView(v) { planOn = v === 'plan'; if (planOn) v = 'shot'; engine.view = v; $('#vShot').classList.toggle('on', v === 'shot' && !planOn); $('#vStage').classList.toggle('on', v === 'stage'); $('#vPlan').classList.toggle('on', planOn);
-  $('#cv').style.visibility = planOn ? 'hidden' : ''; $('#planCv').hidden = !planOn; $('#planLegend').hidden = !planOn; $('#thirds').style.display = planOn ? 'none' : ''; planDirty = true;
+  $('#cv').style.visibility = planOn ? 'hidden' : ''; if (!planOn && !$('#planCv').hidden) { const pc = $('#planCv'); pc.getContext('2d').clearRect(0, 0, pc.width, pc.height); pc.width = 1; pc.height = 1; } $('#planCv').hidden = !planOn; if (!planOn) hudSoon();   // wipe the plan so no stale layer shows, and put the shot line back in the HUD
+  $('#planLegend').hidden = !planOn; $('#thirds').style.display = planOn ? 'none' : ''; planDirty = true;
   orbitShot.enabled = v === 'shot' && !planOn; orbitEdit.enabled = v === 'stage'; tc.camera = engine.editCam;
   if (v === 'stage' && !setView.inited) { setView.inited = 1; const t = new THREE.Vector3().fromArray(doc.cam.target); engine.editCam.position.copy(engine.shotCam.position).sub(t).multiplyScalar(2.2).add(t).add(new THREE.Vector3(0, 3, 0)); orbitEdit.target.copy(t); orbitEdit.update(); }
   attachGizmo(); renderTools(); vhint(); }
@@ -780,6 +781,7 @@ $('#searchBtn').onclick = () => palette.open(); $('#palBtn').onclick = () => pal
    so Back closes the top one instead of leaving the app ---------------- */
 const BACK = [
   ['view', () => planOn || engine.view === 'stage', () => setView('shot')],
+  ['pose', () => pose.on, () => poseEditStop()],
   ['help', () => !$('#helpHead').hidden, () => setMode(mode)],
   ['proj', () => !$('#projPop').hidden, () => togglePop('#projPop', '#projBtn', false)],
   ['hist', () => !$('#histPop').hidden, () => toggleHist(false)],
@@ -802,6 +804,10 @@ addEventListener('popstate', () => {
   if (!backGuard) return;                                       // not ours (e.g. a hash link)
   backGuard = false; const k = backOrder.pop(), e = BACK.find(x => x[0] === k); if (e && e[1]()) e[2]();   // the user's Back: close the top one
   queueMicrotask(backSync); });
+/* in the Android app, Back only reaches the page through the Capacitor App plugin: close the top open thing, else leave the app */
+{ const C = window.Capacitor, AppP = C && C.isNativePlatform?.() && C.Plugins && C.Plugins.App;
+  if (AppP && AppP.addListener) AppP.addListener('backButton', () => { backSync(); const k = backOrder[backOrder.length - 1], e = BACK.find(x => x[0] === k);
+    if (e && e[1]()) { e[2](); queueMicrotask(backSync); } else AppP.exitApp(); }); }
 new MutationObserver(backSoon).observe(document.body, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true });
 setMode((() => { try { return localStorage.getItem('lukuluku-mode'); } catch (_) { return null; } })() || 'set'); vhint();
 if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
