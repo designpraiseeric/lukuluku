@@ -35,6 +35,11 @@ export const HELP = [
     body: dl([['Set', 'The room: set pieces, the kit to add more, and with nothing selected the sky, ambient light and set notes.'], ['Cast', 'The people: who they are, pose, costume, eyeline.'], ['Light', 'Practicals and film lights, each with an on/off switch in the list. A light reads Light, Shape, In the shot, then Placement and size (folded).'],
       ['Camera', 'Quick framing, named shots, lens and the shot list.'], ['Look', 'The grade, film look, wheels, curves and scopes. No list here, so the picture gets the room.'], ['Prompt', 'Prompts for image and video models, control passes, storyboards and shot packs. Export in the top bar opens it.'],
       ['Selecting', 'Tapping a person, light or set piece in the picture opens the mode it belongs to. Switching to a mode that does not own the selection clears it.']]) },
+  { id: 'plan', title: 'Plan view and the plot sheet', short: 'A top-down plot of the set, camera, cast and lights, drawn from the scene. Drag things to move them; export a PNG or a one-page plot sheet PDF.',
+    body: dl([['Open it', '<b>Plan</b> beside Shot and Stage at the top (on a phone, on the picture). It is drawn from the scene, so it always matches the shot.'], ['What it shows', 'Walls, doors and windows, set pieces, the camera with its field of view (the dashed cone), numbered cast with a tick for which way they face, and every light with its throw. Film lights are squares, practicals are circles; lights that are off are grey.'],
+      ['Move things', 'Tap to select; drag a person, light or set piece to move it. Each move is one undo step.'], ['Tool bar', 'Labels, Light throw and Camera cone switch those layers. PNG saves the plan on white. Plot sheet PDF builds an A4 sheet: the plan, the frame from the shot camera, the camera line, the cast and a gear list.'],
+      ['Gear list', 'The camera with its lens, then the lights grouped by unit, kind, colour temperature and gel. Give a light a real <b>Unit</b> name (Light › Unit) and the list uses it.'], ['Limits', 'Room models that come with a location (the lab scenes S1–S5, the catalog street) are not drawn as walls yet; the people, lights and set pieces in them are.']]) },
+  { id: 'unit', title: 'Unit', short: 'The real fixture this light stands for, e.g. Aputure 300d. Shown on the plan and in the plot sheet gear list.' },
   { id: 'quickstart', title: 'Your first shot in two minutes', short: 'Pick a scene, adjust people, frame, light, save the shot.',
     body: `<ol><li>Pick a scene from the menu at the top left (or start from <b>Empty stage</b>).</li>
     <li>Click a person in the viewport or in the Cast list. In <b>Selected</b> change their pose, outfit and where they look.</li>
@@ -227,6 +232,7 @@ export const HELP = [
 /* ---------------- which control opens which section ---------------- */
 export const BIND = [
   ['#modes [data-mode]', 'modes'], ['#exportBtn', 'prompt'], ['#helpBtn', 'about'], ['#helpClose', 'about'],
+  ['#vPlan', 'plan'], ['[data-a^="pl"]', 'plan'], ['[data-plot]', 'plan'], ['[data-lf="unit"]', 'unit'],
   ['#preset', 'preset'], ['#resetScene', 'reset'], ['#vShot', 'views'], ['#vStage', 'views'], ['#pReal', 'people-mode'], ['#pBlock', 'people-mode'],
   ['#projBtn', 'project'], ['#tourBtn', 'about'], ['#backLab2', 'classic'], ['#tour button', 'about'], ['#undo', 'undo'], ['#redo', 'undo'], ['#histBtn', 'history'], ['#quality', 'quality'], ['#keysBtn', 'keys'], ['#saveProj', 'saveproj'], ['#openProj', 'openproj'],
   ['#addPerson', 'addperson'], ['#realAll', 'offline'], ['#kitSel', 'kit'], ['#addObj', 'kit'], ['#lightSel', 'lights'], ['#addLight', 'lights'], ['[data-toggle]', 'lights'],

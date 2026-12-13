@@ -9,6 +9,8 @@ import { prefetchAll, syncReal } from './real.js';
 import { PoseEditor, HANDS } from './poseedit.js';
 import { initLookPanel } from './lookpanel.js';
 import { initHelp } from './help.js';
+import { draw as drawPlan, fit as planFit, bounds as planBounds, hit as planHit, plotSheetPDF } from './plan.js';
+let planOn = false, planDirty = true, planView = null, planDrag = null; const planOpts = { labels: true, throwOn: true, coneOn: true }; // Plan view state
 let mode = 'set', helpOpen = false; // current mode (Set, Cast, Light, Camera, Look, Prompt) and whether the manual is showing
 import { SHOT, NAMED, shotPlacement } from './shotcomp.js';
 import { captureKey, addKey, applyAt, recordAnimatic } from './anim.js';
@@ -116,16 +118,18 @@ const narrow = () => matchMedia('(max-width:1000px)').matches;
 function select(id, fromList) { if (pose.on && pose.p && pose.p.id !== id) poseEditStop(); engine.select(id); attachGizmo(); if (id) { const k = kindOf(id); if (k && (k !== mode || helpOpen)) setMode(k); } renderLists(); renderInspector(); if (id && narrow() && !fromList) $('#right').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 
 /* ---------------- views ---------------- */
-function setView(v) { engine.view = v; $('#vShot').classList.toggle('on', v === 'shot'); $('#vStage').classList.toggle('on', v === 'stage');
-  orbitShot.enabled = v === 'shot'; orbitEdit.enabled = v === 'stage'; tc.camera = engine.editCam;
+function setView(v) { planOn = v === 'plan'; if (planOn) v = 'shot'; engine.view = v; $('#vShot').classList.toggle('on', v === 'shot' && !planOn); $('#vStage').classList.toggle('on', v === 'stage'); $('#vPlan').classList.toggle('on', planOn);
+  $('#cv').style.visibility = planOn ? 'hidden' : ''; $('#planCv').hidden = !planOn; $('#planLegend').hidden = !planOn; $('#thirds').style.display = planOn ? 'none' : ''; planDirty = true;
+  orbitShot.enabled = v === 'shot' && !planOn; orbitEdit.enabled = v === 'stage'; tc.camera = engine.editCam;
   if (v === 'stage' && !setView.inited) { setView.inited = 1; const t = new THREE.Vector3().fromArray(doc.cam.target); engine.editCam.position.copy(engine.shotCam.position).sub(t).multiplyScalar(2.2).add(t).add(new THREE.Vector3(0, 3, 0)); orbitEdit.target.copy(t); orbitEdit.update(); }
   attachGizmo(); renderTools(); vhint(); }
-function vhint() { const h = $('#vhint'); if (!h) return; h.innerHTML = engine.view === 'shot' ? 'Drag to orbit · right-drag pans · wheel dollies · tap someone to select · <b>V</b> stage view' : 'Click to select · drag the gizmo · <b>M</b> move · <b>R</b> rotate · <b>S</b> scale · <b>V</b> shot view'; h.classList.add('show'); clearTimeout(vhint.t); vhint.t = setTimeout(() => h.classList.remove('show'), 6000); }
-$('#vShot').onclick = () => setView('shot'); $('#vStage').onclick = () => setView('stage');
+function vhint() { const h = $('#vhint'); if (!h) return; h.innerHTML = planOn ? 'Drag a person, light or set piece to move it · tap to select · the camera cone is the shot' : engine.view === 'shot' ? 'Drag to orbit · right-drag pans · wheel dollies · tap someone to select · <b>V</b> stage view' : 'Click to select · drag the gizmo · <b>M</b> move · <b>R</b> rotate · <b>S</b> scale · <b>V</b> shot view'; h.classList.add('show'); clearTimeout(vhint.t); vhint.t = setTimeout(() => h.classList.remove('show'), 6000); }
+$('#vShot').onclick = () => setView('shot'); $('#vStage').onclick = () => setView('stage'); $('#vPlan').onclick = () => setView('plan');
 
 function renderTools() {
   const t = $('#tools');
-  if (engine.view === 'shot') t.innerHTML = `<button data-a="thirds" class="${$('#thirds').classList.contains('on') ? 'on' : ''}">Thirds</button><button data-a="saveShot" class="pri">Save shot</button><button data-a="anim">Moving shot</button><button data-a="passes">Passes</button><button data-a="toStage">Block in stage view</button>`;
+  if (planOn) t.innerHTML = `<button data-a="plLabels" class="${planOpts.labels ? 'on' : ''}">Labels</button><button data-a="plThrow" class="${planOpts.throwOn ? 'on' : ''}">Light throw</button><button data-a="plCone" class="${planOpts.coneOn ? 'on' : ''}">Camera cone</button><button data-a="plPng">PNG</button><button data-a="plPdf" class="pri">Plot sheet PDF</button>`;
+  else if (engine.view === 'shot') t.innerHTML = `<button data-a="thirds" class="${$('#thirds').classList.contains('on') ? 'on' : ''}">Thirds</button><button data-a="saveShot" class="pri">Save shot</button><button data-a="anim">Moving shot</button><button data-a="passes">Passes</button><button data-a="toStage">Block in stage view</button>`;
   else t.innerHTML = ['translate', 'rotate', 'scale'].map(m => `<button data-a="mode" data-m="${m}" class="${tc.getMode() === m ? 'on' : ''}">${{ translate: 'Move', rotate: 'Rotate', scale: 'Scale' }[m]}<kbd>${{ translate: 'M', rotate: 'R', scale: 'S' }[m]}</kbd></button>`).join('') + `<button data-a="anim">Moving shot</button><button data-a="dup">Duplicate</button><button data-a="del">Delete</button><button data-a="camHere" title="Put the shot camera where this view is">Shot camera ← this view</button>`;
 }
 $('#tools').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
@@ -133,10 +137,13 @@ $('#tools').addEventListener('click', e => { const b = e.target.closest('button'
   if (a === 'anim') tlOpen(true); if (a === 'saveShot') saveShot(); if (a === 'passes') { showTab('prompt'); renderPasses(); } if (a === 'toStage') setView('stage');
   if (a === 'mode') { tc.setMode(b.dataset.m); attachGizmo(); renderTools(); }
   if (a === 'dup') duplicate(); if (a === 'del') del();
+  if (a === 'plLabels' || a === 'plThrow' || a === 'plCone') { const k = { plLabels: 'labels', plThrow: 'throwOn', plCone: 'coneOn' }[a]; planOpts[k] = !planOpts[k]; planDirty = true; renderTools(); }
+  if (a === 'plPng') exportPlanPNG(); if (a === 'plPdf') exportPlotSheet(b);
   if (a === 'camHere') { doc.cam.pos = engine.editCam.position.toArray(); doc.cam.target = orbitEdit.target.toArray(); syncOrbit(); engine.applyLook(); commit(); setView('shot'); toast('Shot camera moved to the stage view'); } });
 
 /* ---------------- lists ---------------- */
 function renderLists() {
+  planDirty = true;
   { const nL = doc.objects.filter(o => isLight(o.type)).length, nP = doc.people.length, s = engine.find(engine.selected); $('#stCount').textContent = `${nP} ${nP === 1 ? 'person' : 'people'} · ${doc.objects.length - nL} set pieces · ${nL} ${nL === 1 ? 'light' : 'lights'}`; $('#stSel').innerHTML = s ? 'Selected: <b>' + esc(s.age ? s.name : (s.label || KIT[s.type]?.label || '')) + '</b>' : 'Nothing selected'; }
   $('#castList').innerHTML = doc.people.map(p => `<div class="it ${engine.selected === p.id ? 'on' : ''}" data-id="${p.id}" tabindex="0"><span class="sw" style="background:${CH.SKIN.find(s => s.id === p.skin)?.hex}"></span>${esc(p.name)}<small>${esc(CH.poseLabel(p))}</small></div>`).join('') || '<div class="note">No people yet.</div>';
   const lightRow = o => { const S = lightState(o); return `<div class="it ${engine.selected === o.id ? 'on' : ''}" data-id="${o.id}" tabindex="0"><span class="sw" style="background:${S.on ? '#' + (S.K ? kelvinRGB(S.K).getHexString() : new THREE.Color(KIT[o.type].light.color).getHexString()) : '#2c2c30'};border-radius:50%;box-shadow:${S.on ? '0 0 6px rgba(255,200,120,.7)' : 'none'}"></span>${esc(o.label || KIT[o.type].label)}<small>${S.film ? 'film light · ' : ''}${S.on ? 'on' : 'off'}</small><button class="lt" data-toggle="${o.id}" title="${S.on ? 'Switch off' : 'Switch on'}" aria-label="${S.on ? 'Switch off' : 'Switch on'}">${S.on ? '◉' : '○'}</button></div>`; };
@@ -262,6 +269,7 @@ function lightSection(d) {
   const kc = S.K ? '#' + kelvinRGB(S.K).getHexString() : (d.lightColor || L.color);
   return `<div class="sec"><h2>Light <span class="code">${esc(d.label || KIT[d.type].label)} · ${S.on ? 'on' : 'off'}</span></h2>
       <div class="btns" role="group" aria-label="Light switch" style="margin-bottom:8px"><button data-lt="on" class="${S.on ? 'on' : ''}">On</button><button data-lt="off" class="${S.on ? '' : 'on'}">Off</button></div>
+      ${row('Unit', `<input type="text" data-lf="unit" value="${esc(d.unit || '')}" placeholder="e.g. Aputure 300d (gear list)">`)}
       ${row('Intensity', `<input type="range" min="-4" max="4" step=".5" data-lf="stops" value="${S.stops}" aria-label="Intensity in stops"> <span class="code">${S.stops > 0 ? '+' : ''}${S.stops} st</span>`)}
       ${row('Colour temp', `<input type="range" min="1800" max="10000" step="100" data-lf="kelvin" value="${S.K || 5600}" aria-label="Colour temperature"> <span class="code" style="color:${kc}">${S.K ? S.K + ' K' : 'own'}</span>`)}
       </div><div class="sec"><h2>Shape</h2>
@@ -435,9 +443,12 @@ function renderPrompt() {
     <textarea id="pText" rows="12" aria-label="Prompt">${esc(txt)}</textarea>
     <div class="btns" style="margin-top:6px"><button class="pri" id="pCopy">Copy prompt</button><button id="pRefine" ${sample ? '' : 'hidden'}>Refine with Claude</button><button id="pRefresh">Rebuild</button></div><div class="note" id="pNote">Built from the scene: framing, angle, who is where, facing and eyelines, the set and the full look.</div></div>
     <div class="sec"><h2>Control passes</h2><div class="note">The beauty frame plus a depth map, OpenPose skeletons and an ID mask, rendered from the shot camera. Depth- and pose-guided models use these to hold your blocking exactly.</div>
-    <div class="btns" style="margin-top:6px"><button id="pPasses">Render passes</button><button id="pPack" ${canSave() ? '' : 'hidden'}>Download shot pack (.zip)</button></div><div id="passView"></div></div>`;
+    <div class="btns" style="margin-top:6px"><button id="pPasses">Render passes</button><button id="pPack" ${canSave() ? '' : 'hidden'}>Download shot pack (.zip)</button></div><div id="passView"></div></div>
+    <div class="sec"><h2>Plot sheet</h2><div class="note">A top-down plan of the set, camera, cast and lights, with the frame and a gear list. Name real units on each light (Light › Unit) and they appear by name.</div>
+    <div class="btns" style="margin-top:6px"><button data-plot="pdf" class="pri">Plot sheet PDF</button><button data-plot="png">Plan PNG</button><button data-plot="view">Open Plan view</button></div></div>`;
   if (lastPasses) showPasses(lastPasses);
 }
+$('#p-prompt').addEventListener('click', e => { const b = e.target.closest('[data-plot]'); if (!b) return; if (b.dataset.plot === 'pdf') exportPlotSheet(b); if (b.dataset.plot === 'png') exportPlanPNG(); if (b.dataset.plot === 'view') setView('plan'); });
 $('#p-prompt').addEventListener('change', e => { if (e.target.id === 'pStyle') { pStyle = e.target.value; renderPrompt(); } if (e.target.id === 'pCtl') { pControl = e.target.checked; renderPrompt(); } });
 $('#p-prompt').addEventListener('click', async e => { const id = e.target.id;
   if (id === 'pCopy') copy($('#pText').value);
@@ -500,6 +511,32 @@ async function refine() {
 
 /* ---------------- tabs, hud, keys, projects ---------------- */
 let lookPanel = null;
+/* ---------------- Plan view: top-down plot, drag to move, plot sheet ---------------- */
+function camInfo() { const c = engine.shotCam; engine.applyCam(); const hfov = 2 * Math.atan(Math.tan(c.fov * D2R / 2) * c.aspect) / D2R; return { pos: doc.cam.pos, target: doc.cam.target, hfov }; }
+const lensShort = () => CAT.optics[doc.cam.O]?.short || '';
+function renderPlan() { planDirty = false; const cv = $('#planCv'), r = cv.getBoundingClientRect(); if (!r.width) return; const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(r.width), H = Math.round(r.height);
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const cam = camInfo(); if (!planDrag || !planView || planView.W !== W || planView.H !== H) planView = planFit(planBounds(doc, cam), W, H, narrow() ? 36 : 64);
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawPlan(ctx, doc, { view: planView, cam, selected: engine.selected, lens: lensShort(), ...planOpts, font: getComputedStyle(document.body).fontFamily, mono: '"Google Sans Code", ui-monospace, monospace' });
+  $('#planLegend').innerHTML = doc.people.length ? '<b>Cast</b>' + doc.people.map((p, i) => `<span><i>${i + 1}</i>${esc(p.name)} · ${esc(CH.poseLabel(p))}</span>`).join('') : '<span>No cast yet</span>';
+  $('#hudL').innerHTML = `<b>Plan</b> · 1 m grid · ${doc.people.length} cast · ${doc.objects.filter(o => isLight(o.type)).length} lights`; }
+{ const cv = $('#planCv'); const pt = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerdown', e => { if (!planView) return; const [px, py] = pt(e), id = planHit(doc, planView, px, py); select(id, true); planDirty = true; if (!id) return;
+    const d = engine.find(id), [x, z] = planView.from(px, py), at = d.age ? [d.pos[0], d.pos[1]] : [d.pos[0], d.pos[2]]; planDrag = { id, off: [at[0] - x, at[1] - z], moved: false }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!planDrag) return; const [px, py] = pt(e), [x, z] = planView.from(px, py), d = engine.find(planDrag.id), g = engine.ents.get(planDrag.id); if (!d) return;
+    const nx = +(x + planDrag.off[0]).toFixed(3), nz = +(z + planDrag.off[1]).toFixed(3); if (d.age) d.pos = [nx, nz]; else { d.pos[0] = nx; d.pos[2] = nz; } if (g) { g.position.x = nx; g.position.z = nz; } planDrag.moved = true; planDirty = true; });
+  const end = () => { if (!planDrag) return; const d = engine.find(planDrag.id); if (planDrag.moved && d) { engine.applyLook(); commit(`Moved ${d.age ? d.name : (d.label || KIT[d.type].label)} in plan`); renderInspector(); hudSoon(); } planDrag = null; planDirty = true; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); }
+async function exportPlanPNG() { const cv = document.createElement('canvas'); cv.width = 2400; cv.height = 1600; const cam = camInfo();
+  drawPlan(cv.getContext('2d'), doc, { view: planFit(planBounds(doc, cam), 2400, 1600, 120), cam, theme: 'light', lens: lensShort(), names: true, ...planOpts, labels: true });
+  dl(`${fileBase('plan')}.png`, await canvasBlob(cv)); }
+async function exportPlotSheet(btn) { if (btn) btn.disabled = true; try { const cam = camInfo(), A = analyse(engine), ar = parseFloat(doc.look.A) || 1.78, W = 1280, H = Math.round(W / ar);
+    const frame = engine.beauty(W, H).toDataURL('image/jpeg', .85);
+    const castLines = doc.people.map((p, i) => `${i + 1}  ${p.name}: ${CH.poseLabel(p)}${p.note ? ' · ' + p.note : ''}`);
+    const shotLine = `${cap(A.shotSize)} · ${A.angle} · ${CAT.optics[doc.cam.O]?.name || ''}${A.focus ? ' · focus ' + A.focus : ''}`;
+    const blob = await plotSheetPDF({ title: PRESETS[doc.preset]?.label || 'Plot sheet', doc, cam, lens: lensShort(), shotLine, frame, frameAr: ar, castLines });
+    dl(`${fileBase('plot')}.pdf`, blob); } catch (e) { toast('Could not build the plot sheet: ' + (e.message || e)); } finally { if (btn) btn.disabled = false; planDirty = true; } }
+
 /* ---------------- modes: Set, Cast, Light, Camera, Look, Prompt (shooting order) ---------------- */
 const PANE = { set: 'insp', cast: 'insp', light: 'insp', camera: 'cam', look: 'grade', prompt: 'prompt' };
 function kindOf(id) { const d = id && engine.find(id); if (!d) return null; return d.age ? 'cast' : isLight(d.type) ? 'light' : 'set'; }
@@ -520,7 +557,7 @@ $('#exportBtn').onclick = () => setMode('prompt');
 $('#helpClose').onclick = () => setMode(mode);
 { const mq = matchMedia('(max-width:1000px)'); const place = () => { const seg = $('#viewSeg'); if (mq.matches) $('#vp').appendChild(seg); else $('#viewHome').after(seg); }; mq.addEventListener('change', place); place(); }
 let hudT; function hudSoon() { clearTimeout(hudT); hudT = setTimeout(hud, 200); }
-function hud() { if (!doc) return; const A = analyse(engine); $('#hudL').innerHTML = `<b>${esc(cap(A.shotSize))}</b> · ${esc(A.angle)} · ${esc(CAT.optics[doc.cam.O].short)} ${A.focus ? '· focus ' + esc(A.focus) : ''}`; if ($('#p-prompt').classList.contains('on') && document.activeElement?.id !== 'pText') { const t = $('#pText'); if (t) t.value = buildPrompt(engine, { style: pStyle, control: pControl, legend: lastPasses?.legendText }); } }
+function hud() { if (!doc) return; planDirty = true; const A = analyse(engine); $('#hudL').innerHTML = `<b>${esc(cap(A.shotSize))}</b> · ${esc(A.angle)} · ${esc(CAT.optics[doc.cam.O].short)} ${A.focus ? '· focus ' + esc(A.focus) : ''}`; if ($('#p-prompt').classList.contains('on') && document.activeElement?.id !== 'pText') { const t = $('#pText'); if (t) t.value = buildPrompt(engine, { style: pStyle, control: pControl, legend: lastPasses?.legendText }); } }
 function placeThirds() { const th = $('#thirds'), vp = engine.vp; if (!vp) return; const r = cv.getBoundingClientRect(), k = r.width / cv.width;
   th.style.left = vp.x * k + 'px'; th.style.width = vp.w * k + 'px'; th.style.top = (cv.height - vp.y - vp.h) * k + 'px'; th.style.height = vp.h * k + 'px';
   const [a, b, c, d] = th.children; a.style.cssText = 'left:33.33%;top:0;bottom:0;width:1px'; b.style.cssText = 'left:66.66%;top:0;bottom:0;width:1px'; c.style.cssText = 'top:33.33%;left:0;right:0;height:1px'; d.style.cssText = 'top:66.66%;left:0;right:0;height:1px'; }
@@ -535,7 +572,7 @@ addEventListener('keydown', e => { const ae = document.activeElement, tag = ae?.
   if (mod && k === 'd') { e.preventDefault(); duplicate(); return; }
   if (mod || e.altKey) return;
   if (e.key === '?') { e.preventDefault(); $('#keys').hidden = false; $('#keysClose').focus(); return; }
-  if (k === 'v') setView(engine.view === 'shot' ? 'stage' : 'shot');
+  if (k === 'v') setView(planOn || engine.view === 'stage' ? 'shot' : 'stage');
   if (tlIsOpen && k === ' ') { e.preventDefault(); tlPlay(); return; } if (tlIsOpen && k === 'k') { $('#tlKey').click(); return; }
   if (/^[1-7]$/.test(k)) { quickFrame(Object.keys(FRAMES)[+k - 1]); return; }
   if (k === '[' || k === ']') { const ps = doc.people; if (!ps.length) return; const i = ps.findIndex(p => p.id === engine.selected); const n = i < 0 ? 0 : (i + (k === ']' ? 1 : -1) + ps.length) % ps.length; select(ps[n].id); return; }
@@ -613,10 +650,10 @@ if (TOR) setTimeout(() => {
   toast(`Framing Torific shot ${TOR.shot.number}. Adjust anything, then send the frame.`);
 }, 900);
 let last = performance.now(), acc = 0, frames = 0, slow = 0;
-function frame(now) { requestAnimationFrame(frame); pose.place(); engine.render(now / 1000); frames++; acc += now - last; last = now;
+function frame(now) { requestAnimationFrame(frame); if (planOn) { if (planDirty) renderPlan(); } else { pose.place(); engine.render(now / 1000); } frames++; acc += now - last; last = now;
   if (acc > 800) { const ms = acc / frames; $('#hudR').textContent = `${ms.toFixed(0)} ms · ${engine.vp ? engine.vp.w + '×' + engine.vp.h : ''}`; if (!FIXEDQ && ms > 60 && engine.quality > .45 && ++slow > 3) { engine.quality = engine.quality > .7 ? .66 : .45; $('#quality').value = String(engine.quality); slow = 0; toast('Dropped render quality to keep it smooth'); } acc = frames = 0; placeThirds(); } }
 requestAnimationFrame(frame);
-addEventListener('resize', () => { placeThirds(); });
+addEventListener('resize', () => { placeThirds(); planDirty = true; });
 $('#backLab2').hidden = !window.LUKULUKU_REPO;
 if (window.LUKULUKU_REPO) {
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('../sw.js', { scope: '../' }).then(r => r.addEventListener('updatefound', () => { const n = r.installing; n && n.addEventListener('statechange', () => { if (n.state === 'installed' && navigator.serviceWorker.controller) toast('Update ready: reopen Lukuluku to use it'); }); })).catch(() => { }); }
@@ -693,5 +730,5 @@ $('#p-cam').addEventListener('click', (e) => { if (e.target.closest('[data-sd-go
 const help = initHelp({ pane: $('#p-help'), showTab });
 $('#helpBtn').onclick = () => help.go('screen');
 setMode((() => { try { return localStorage.getItem('lukuluku-mode'); } catch (_) { return null; } })() || 'set'); vhint();
-if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
+if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
 }

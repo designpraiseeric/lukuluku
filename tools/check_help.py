@@ -17,7 +17,7 @@ with sync_playwright() as p:
     pg.click('[data-pa=edit]'); grab(); pg.click('[data-joint=faR]'); grab(); pg.click('[data-joint=hips]'); grab(); pg.keyboard.press('Escape')
     pg.evaluate("() => { const L=window.__lk; L.select(L.doc().objects.find(o => !/lamp|light|bulb|tube|screen|sign/.test(o.type)).id); }"); grab()
     pg.evaluate("() => { const L=window.__lk; L.select(L.doc().objects.find(o => /lamp|streetlight|bulb|tube/.test(o.type)).id); }"); grab()
-    pg.click('#vStage'); grab(); pg.click('#histBtn'); grab(); pg.keyboard.press('Escape'); pg.keyboard.press('Shift+?'); grab()
+    pg.click('#vStage'); grab(); pg.click('#vPlan'); pg.wait_for_timeout(600); grab(); pg.click('#vShot'); pg.click('#histBtn'); grab(); pg.keyboard.press('Escape'); pg.keyboard.press('Shift+?'); grab()
     b.close()
 for m in sorted(missing): print('NO HELP:', m)
 print(f'{len(missing)} controls without help; page errors: {errs[:3]}')
