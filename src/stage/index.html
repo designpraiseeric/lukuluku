@@ -191,6 +191,9 @@ body[data-mode="look"] .main{grid-template-columns:72px minmax(0,1fr) 360px}
  .hud{right:150px;white-space:nowrap}.hud #hudL{overflow:hidden;text-overflow:ellipsis}.hud #hudR{display:none}
  #viewSeg{top:6px}
 }
+#planCv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:default}#planCv[hidden]{display:none}
+.plegend{position:absolute;right:10px;top:30px;z-index:5;display:flex;flex-direction:column;gap:3px;padding:8px 10px;background:rgba(24,24,26,.92);border:1px solid var(--line);border-radius:10px;font-size:12px;max-width:240px}.plegend[hidden]{display:none}.plegend b{font-size:12px;margin-bottom:2px}.plegend span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.plegend i{font-style:normal;font-family:var(--mono);color:var(--ink);margin-right:6px}
+@media(max-width:1000px){.plegend{display:none!important}}
 </style>
 </head>
 <body>
@@ -203,6 +206,7 @@ body[data-mode="look"] .main{grid-template-columns:72px minmax(0,1fr) 360px}
   <div class="seg" id="viewSeg" role="group" aria-label="View">
    <button id="vShot" class="on" title="Look through the shot camera (V)">Shot</button>
    <button id="vStage" title="Free view for blocking (V)">Stage</button>
+   <button id="vPlan" title="Top-down plot of the set, camera, cast and lights">Plan</button>
   </div>
   <span id="realLoad" class="code" style="display:none" aria-live="polite"></span>
   <span class="sp"></span>
@@ -239,6 +243,8 @@ body[data-mode="look"] .main{grid-template-columns:72px minmax(0,1fr) 360px}
   </aside>
   <section class="vp" id="vp">
    <canvas id="cv" aria-label="Live 3D viewport"></canvas>
+   <canvas id="planCv" hidden aria-label="Plan view: top-down plot"></canvas>
+   <div class="plegend" id="planLegend" hidden></div>
    <div class="thirds" id="thirds"><i></i><i></i><i></i><i></i></div>
    <div class="hud"><span id="hudL"></span><span id="hudR"></span></div>
    <div class="vhint" id="vhint" aria-live="polite"></div>

@@ -20,7 +20,7 @@ export async function zip(files) { // files: [{name, data}]
 
 let jsPDFp = null;
 const addScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { s.remove(); rej(); }; document.head.appendChild(s); });
-function loadJsPDF() { if (jsPDFp) return jsPDFp; // the app ships its own copy (works offline); the hosted page uses the CDN
+export function loadJsPDF() { if (jsPDFp) return jsPDFp; // the app ships its own copy (works offline); the hosted page uses the CDN
   jsPDFp = (window.LUKULUKU_REPO ? addScript('./vendor/jspdf.umd.min.js') : Promise.reject()).catch(() => addScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'))
     .then(() => window.jspdf.jsPDF).catch(() => { jsPDFp = null; throw new Error('Could not load the PDF library'); }); return jsPDFp; }
 
