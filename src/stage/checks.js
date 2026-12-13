@@ -62,9 +62,9 @@ export function runChecks({ doc, engine, analysis, focusId }) {
 
   // 4. gear in frame: film lights (stands, softboxes) the shot camera can see
   const cam = engine.shotCam; engine.applyCam(); cam.updateMatrixWorld(true);
-  for (const o of doc.objects.filter(o => KIT[o.type] && isLight(o.type) && KIT[o.type].film)) {
+  for (const o of doc.objects.filter(o => KIT[o.type] && ((isLight(o.type) && KIT[o.type].film) || (KIT[o.type].grip && !o.inShot)))) {
     const g = engine.ents.get(o.id); if (!g) continue; g.updateWorldMatrix(true, false); const c = g.getWorldPosition(new THREE.Vector3()).project(cam);
-    if (c.z < 1 && Math.abs(c.x) < .98 && Math.abs(c.y) < .98) problem(`${o.label || KIT[o.type].label} is in frame`, 'A film light (stand, head or modifier) is visible in the shot. Move it out of frame, cheat the camera, or turn it into a practical if it belongs in the world.', { kind: 'select', id: o.id }); }
+    if (c.z < 1 && Math.abs(c.x) < .98 && Math.abs(c.y) < .98) problem(`${o.label || KIT[o.type].label} is in frame`, KIT[o.type].grip ? 'A grip stand (flag, net or frame) is in the shot. Move it out of frame or bring it closer to its light.' : 'A film light (stand, head or modifier) is visible in the shot. Move it out of frame, cheat the camera, or turn it into a practical if it belongs in the world.', { kind: 'select', id: o.id }); }
 
   // 5. colour temperature: lights that are on, more than ~1500 K apart
   const lit = doc.objects.filter(o => KIT[o.type] && isLight(o.type)).map(o => ({ o, S: lightState(o) })).filter(x => x.S.on && x.S.K);

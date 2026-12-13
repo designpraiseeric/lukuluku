@@ -202,7 +202,7 @@ export class Engine {
 
   /* ---------- per-frame ---------- */
   fixtures(show) {   // film-light stands and heads: visible while blocking, hidden from the shot camera unless asked
-    for (const g of this.ents.values()) if (g.userData.fixtureVisible === false) g.traverse(o => { if (o.isMesh) o.visible = show; });
+    for (const g of this.ents.values()) if (g.userData.fixtureVisible === false) g.traverse(o => { if (o.isMesh && !o.userData.keep) o.visible = show; });
   }
   updatePeople(t) {
     for (const g of this.ents.values()) { const wt = g.userData.water; if (!wt) continue; wt.offset.set(t * .011, t * .007);   // water ripples drift
