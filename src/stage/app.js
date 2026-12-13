@@ -13,7 +13,7 @@ import { initHelp, HELP } from './help.js';
 import { initPalette, startScreen } from './palette.js';
 import { runChecks } from './checks.js';
 import { snapPoint, wallFromSeg, roomFromRect, wallAt, putOpening, scaleTrace, readTraceFile } from './plandraw.js';
-import { LENSES, lensOf, phoneLens, focalOf, maxStopAt, dofStop, nearestCode, BODIES, GROUPS, ISOS, FPS, ANGLES, NDS, bodyOf, sensorOf, exposureOf, exposureEV, exposureAdvice, shutterLabel, cameraLine } from './exposure.js';
+import { LENSES, lensOf, phoneLens, focalOf, maxStopAt, dofStop, nearestCode, lensWords, BODIES, GROUPS, ISOS, FPS, ANGLES, NDS, bodyOf, sensorOf, exposureOf, exposureEV, exposureAdvice, shutterLabel, cameraLine } from './exposure.js';
 import { ensureCams, allCams, switchCam, addCam, removeCam, fovOf, LETTERS } from './cams.js';
 import { draw as drawPlan, fit as planFit, view as planMake, bounds as planBounds, hit as planHit, plotSheetPDF } from './plan.js';
 import { LOCATION_KIT } from './locations.js';
@@ -540,9 +540,9 @@ async function saveSetup() { if (!doc.cams.length) return saveShot(); const back
 /* the shot list as CSV (opens in Excel, Google Sheets, Numbers): one row per saved shot */
 function shotCSV() { const q = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const head = ['Shot', 'Setup', 'Camera', 'Description', 'Size', 'Subject', 'Focus on', 'Lens', 'Focal length (mm)', 'Stop', 'Body', 'ISO', 'Shutter', 'ND', 'Camera height (m)', 'Movement', 'Lighting', 'Colour', 'Aspect', 'Action / dialogue'];
-  const rows = doc.shots.map((s, i) => { const c = s.cam, O = OPTICS[c.O] || OPTICS.O1, B = bodyOf(c), e = exposureOf(c, O.N), subj = doc.people.find(p => p.id === s.mainId)?.name || '';
+  const rows = doc.shots.map((s, i) => { const c = s.cam, O = OPTICS[c.O] || OPTICS.O1, B = bodyOf(c), e = exposureOf(c, O), real = lensOf(c) || phoneLens(c), subj = doc.people.find(p => p.id === s.mainId)?.name || '';
     const move = s.anim && s.anim.keys?.length > 1 ? `${s.anim.keys.length} keys over ${s.anim.dur || 5}s` : 'Static';
-    return [shotTag(s) || String(i + 1), s.setup || '', s.camId || 'A', s.name, s.code || '', subj, c.focus || '', CAT.optics[c.O]?.name || c.O, O.f, 'T' + (c.N || O.N), B ? B.name : '', B ? e.iso : '', B ? `${e.angle}° at ${e.fps} fps (${shutterLabel(e)})` : '', B && e.nd ? e.nd.toFixed(1) : '',
+    return [shotTag(s) || String(i + 1), s.setup || '', s.camId || 'A', s.name, s.code || '', subj, c.focus || '', lensWords(c, O) || CAT.optics[c.O]?.name || c.O, Math.round(focalOf(c, O)), (real ? 'f/' : 'T') + dofStop(c, O), B ? B.name : '', B && !B.phone ? e.iso : '', B && !B.phone ? `${e.angle}° at ${e.fps} fps (${shutterLabel(e)})` : '', B && e.nd ? e.nd.toFixed(1) : '',
       (+c.pos[1]).toFixed(2), move, `${s.look.L} ${CAT.lighting[s.look.L]?.short || ''}`.trim(), CAT.color[s.look.C]?.short || s.look.C, CAT.aspect[s.look.A]?.short || s.look.A, s.note || ''].map(q).join(','); });
   return '\ufeff' + [head.map(q).join(','), ...rows].join('\r\n') + '\r\n'; }
 function exportShotCSV() { if (!doc.shots.length) return toast('Save a shot first'); dl(`${fileBase('shotlist')}.csv`, new Blob([shotCSV()], { type: 'text/csv;charset=utf-8' })); toast(`Shot list: ${doc.shots.length} shots as CSV`); }
