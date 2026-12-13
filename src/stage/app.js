@@ -9,6 +9,7 @@ import { prefetchAll, syncReal } from './real.js';
 import { PoseEditor, HANDS } from './poseedit.js';
 import { initLookPanel } from './lookpanel.js';
 import { initHelp } from './help.js';
+let mode = 'set', helpOpen = false; // current mode (Set, Cast, Light, Camera, Look, Prompt) and whether the manual is showing
 import { SHOT, NAMED, shotPlacement } from './shotcomp.js';
 import { captureKey, addKey, applyAt, recordAnimatic } from './anim.js';
 import { ensureGradeShape } from './grade.js';
@@ -112,13 +113,14 @@ cv.addEventListener('pointerup', e => { if (!down) return; const moved = Math.hy
   if (pose.on && pose.pick(nx, ny)) return;
   select(engine.pick(nx, ny)); });
 const narrow = () => matchMedia('(max-width:1000px)').matches;
-function select(id, fromList) { if (pose.on && pose.p && pose.p.id !== id) poseEditStop(); engine.select(id); attachGizmo(); renderLists(); renderInspector(); if (id) { showTab('insp'); if (narrow() && !fromList) $('#right').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+function select(id, fromList) { if (pose.on && pose.p && pose.p.id !== id) poseEditStop(); engine.select(id); attachGizmo(); if (id) { const k = kindOf(id); if (k && (k !== mode || helpOpen)) setMode(k); } renderLists(); renderInspector(); if (id && narrow() && !fromList) $('#right').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 
 /* ---------------- views ---------------- */
 function setView(v) { engine.view = v; $('#vShot').classList.toggle('on', v === 'shot'); $('#vStage').classList.toggle('on', v === 'stage');
   orbitShot.enabled = v === 'shot'; orbitEdit.enabled = v === 'stage'; tc.camera = engine.editCam;
   if (v === 'stage' && !setView.inited) { setView.inited = 1; const t = new THREE.Vector3().fromArray(doc.cam.target); engine.editCam.position.copy(engine.shotCam.position).sub(t).multiplyScalar(2.2).add(t).add(new THREE.Vector3(0, 3, 0)); orbitEdit.target.copy(t); orbitEdit.update(); }
-  attachGizmo(); renderTools(); }
+  attachGizmo(); renderTools(); vhint(); }
+function vhint() { const h = $('#vhint'); if (!h) return; h.innerHTML = engine.view === 'shot' ? 'Drag to orbit · right-drag pans · wheel dollies · tap someone to select · <b>V</b> stage view' : 'Click to select · drag the gizmo · <b>M</b> move · <b>R</b> rotate · <b>S</b> scale · <b>V</b> shot view'; h.classList.add('show'); clearTimeout(vhint.t); vhint.t = setTimeout(() => h.classList.remove('show'), 6000); }
 $('#vShot').onclick = () => setView('shot'); $('#vStage').onclick = () => setView('stage');
 
 function renderTools() {
@@ -135,6 +137,7 @@ $('#tools').addEventListener('click', e => { const b = e.target.closest('button'
 
 /* ---------------- lists ---------------- */
 function renderLists() {
+  { const nL = doc.objects.filter(o => isLight(o.type)).length, nP = doc.people.length, s = engine.find(engine.selected); $('#stCount').textContent = `${nP} ${nP === 1 ? 'person' : 'people'} · ${doc.objects.length - nL} set pieces · ${nL} ${nL === 1 ? 'light' : 'lights'}`; $('#stSel').innerHTML = s ? 'Selected: <b>' + esc(s.age ? s.name : (s.label || KIT[s.type]?.label || '')) + '</b>' : 'Nothing selected'; }
   $('#castList').innerHTML = doc.people.map(p => `<div class="it ${engine.selected === p.id ? 'on' : ''}" data-id="${p.id}" tabindex="0"><span class="sw" style="background:${CH.SKIN.find(s => s.id === p.skin)?.hex}"></span>${esc(p.name)}<small>${esc(CH.poseLabel(p))}</small></div>`).join('') || '<div class="note">No people yet.</div>';
   const lightRow = o => { const S = lightState(o); return `<div class="it ${engine.selected === o.id ? 'on' : ''}" data-id="${o.id}" tabindex="0"><span class="sw" style="background:${S.on ? '#' + (S.K ? kelvinRGB(S.K).getHexString() : new THREE.Color(KIT[o.type].light.color).getHexString()) : '#2c2c30'};border-radius:50%;box-shadow:${S.on ? '0 0 6px rgba(255,200,120,.7)' : 'none'}"></span>${esc(o.label || KIT[o.type].label)}<small>${S.film ? 'film light · ' : ''}${S.on ? 'on' : 'off'}</small><button class="lt" data-toggle="${o.id}" title="${S.on ? 'Switch off' : 'Switch on'}" aria-label="${S.on ? 'Switch off' : 'Switch on'}">${S.on ? '◉' : '○'}</button></div>`; };
   $('#lightList').innerHTML = doc.objects.filter(o => isLight(o.type)).map(lightRow).join('') || '<div class="note">No lights yet. Practicals are lamps, screens and candles in the shot; film lights stay off camera.</div>';
@@ -214,7 +217,7 @@ const row = (l, h) => `<div class="row"><label>${l}</label><div>${h}</div></div>
 function swatches(field, list, val) { return `<div class="sws">${list.map(([k, hex, t]) => `<button data-sw="${field}" data-v="${esc(k)}" class="${k === val ? 'on' : ''}" style="background:${hex}" title="${esc(t || k)}" aria-label="${esc(t || k)}"></button>`).join('')}</div>`; }
 function renderInspector() {
   const el = $('#p-insp'); const d = engine.find(engine.selected);
-  if (!d) { el.innerHTML = `<div class="sec"><h2>Nothing selected</h2><div class="note">Click a person or a piece of set in the viewport, or pick one from the lists. Use <b>+ Person</b> to cast someone new.</div></div>${setSection()}`; bindSet(); return; }
+  if (!d) { const msg = { cast: 'Pick a person in the viewport or in the Cast list. Use <b>+ Person</b> to cast someone new.', light: 'Pick a light in the viewport or in the Lights list. Switch lights on and off from the list, and add more with <b>+ Add</b>.' }[mode] || 'Pick a piece of set in the viewport or in the Set list. The sky, ambient light and set notes are below.'; el.innerHTML = `<div class="sec"><h2>Nothing selected</h2><div class="note">${msg}</div></div>${setSection()}`; bindSet(); return; }
   if (d.age) {
     const others = doc.people.filter(p => p.id !== d.id).map(p => [p.name, p.name]);
     const cur = CH.COSTUMES[d.costume]; const c1 = d.c1 || cur.d[0], c2 = d.c2 || cur.d[1];
@@ -242,7 +245,7 @@ function renderInspector() {
     </div><div class="sec btns"><button data-x="focus">Focus the camera on ${esc(d.name)}</button><button data-x="dup">Duplicate</button><button data-x="del">Delete</button></div>`;
   } else {
     const k = KIT[d.type];
-    el.innerHTML = `<div class="sec"><h2>${esc(k.label)}</h2>
+    el.innerHTML = `${k.light ? lightSection(d) : ''}<div class="sec"${k.light ? ' data-closed="1"' : ''}><h2>${k.light ? 'Placement and size' : esc(k.label)}</h2>
       ${row('Label', `<input type="text" data-f="label" value="${esc(d.label)}">`)}
       ${row('Width (m)', `<input type="number" step=".05" min=".02" data-f="size.0" value="${d.size[0]}">`)}
       ${row('Height (m)', `<input type="number" step=".05" min=".01" data-f="size.1" value="${d.size[1]}">`)}
@@ -250,21 +253,23 @@ function renderInspector() {
       ${row('Raise (m)', `<input type="number" step=".05" data-f="pos.1" value="${(+d.pos[1]).toFixed(2)}">`)}
       ${row('Turn', `<input type="range" min="-180" max="180" step="1" data-f="rotDeg" value="${Math.round((d.rotY || 0) / D2R)}">`)}
       ${row('Colour', `<input type="color" data-f="color" value="${esc(d.color)}" style="width:60px;height:34px;padding:2px;background:#101011;border:1px solid var(--line);border-radius:6px">`)}
-    </div>${k.light ? lightSection(d) : ''}<div class="sec btns"><button data-x="dup">Duplicate</button><button data-x="del">Delete</button></div>`;
+    </div><div class="sec btns"><button data-x="dup">Duplicate</button><button data-x="del">Delete</button></div>`;
   }
 }
 const FLICKER = { none: 'Steady', candle: 'Candle', fire: 'Fire', fluoro: 'Failing tube', tv: 'TV / screen' };
 function lightSection(d) {
   const S = lightState(d), L = KIT[d.type].light, spot = L.kind === 'spot';
   const kc = S.K ? '#' + kelvinRGB(S.K).getHexString() : (d.lightColor || L.color);
-  return `<div class="sec"><h2>Light <span class="code">${S.on ? 'on' : 'off'}</span></h2>
+  return `<div class="sec"><h2>Light <span class="code">${esc(d.label || KIT[d.type].label)} · ${S.on ? 'on' : 'off'}</span></h2>
       <div class="btns" role="group" aria-label="Light switch" style="margin-bottom:8px"><button data-lt="on" class="${S.on ? 'on' : ''}">On</button><button data-lt="off" class="${S.on ? '' : 'on'}">Off</button></div>
       ${row('Intensity', `<input type="range" min="-4" max="4" step=".5" data-lf="stops" value="${S.stops}" aria-label="Intensity in stops"> <span class="code">${S.stops > 0 ? '+' : ''}${S.stops} st</span>`)}
       ${row('Colour temp', `<input type="range" min="1800" max="10000" step="100" data-lf="kelvin" value="${S.K || 5600}" aria-label="Colour temperature"> <span class="code" style="color:${kc}">${S.K ? S.K + ' K' : 'own'}</span>`)}
+      </div><div class="sec"><h2>Shape</h2>
       ${row('Gel', `<select data-lf="gel">${opt(Object.entries(GELS).map(([k, v]) => [k, v[0]]), S.gel)}</select>`)}
       ${row('Softness', `<input type="range" min="0" max="1" step=".05" data-lf="soft" value="${S.soft}" aria-label="Softness">`)}
       ${spot ? row('Beam', `<input type="range" min="8" max="160" step="2" data-lf="beam" value="${S.beam}" aria-label="Beam angle"> <span class="code">${Math.round(S.beam)}°</span>`) : ''}
       ${row('Flicker', `<select data-lf="flicker">${opt(Object.entries(FLICKER), S.flicker)}</select>`)}
+      </div><div class="sec"><h2>In the shot</h2>
       <label class="chk"><input type="checkbox" data-lf="shadow" ${S.shadow ? 'checked' : ''}> Casts shadows</label>
       <label class="chk"><input type="checkbox" data-lf="fixture" ${S.fixture ? 'checked' : ''}> Fixture visible in the shot</label>
       <div class="note">${S.film ? 'A film light: it lights the scene but stays out of the shot unless you show the fixture.' : 'A practical: part of the set. Switched off, it stays in the room unlit, and the prompt says so.'}</div></div>`;
@@ -495,8 +500,25 @@ async function refine() {
 
 /* ---------------- tabs, hud, keys, projects ---------------- */
 let lookPanel = null;
-function showTab(t) { if (t === 'grade' && lookPanel) lookPanel.sync(); $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); $$('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + t)); if (t === 'prompt') renderPrompt(); if (t === 'shots') renderShots(); if (t === 'cam') renderCam(); }
+/* ---------------- modes: Set, Cast, Light, Camera, Look, Prompt (shooting order) ---------------- */
+const PANE = { set: 'insp', cast: 'insp', light: 'insp', camera: 'cam', look: 'grade', prompt: 'prompt' };
+function kindOf(id) { const d = id && engine.find(id); if (!d) return null; return d.age ? 'cast' : isLight(d.type) ? 'light' : 'set'; }
+function setMode(m) { if (!PANE[m]) m = 'set'; mode = m; helpOpen = false; document.body.dataset.mode = m;
+  $$('#modes button').forEach(b => { const on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const pane = PANE[m]; $$('#right .pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + pane)); $('#helpHead').hidden = true;
+  $('#p-shots').classList.toggle('on', m === 'camera' || m === 'prompt'); $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === pane));
+  if (pane === 'insp') { const k = kindOf(engine.selected); if (k && k !== m) { if (pose.on) poseEditStop(); engine.select(null); attachGizmo(); renderLists(); } renderInspector(); }
+  if (m === 'look' && lookPanel) lookPanel.sync(); if (m === 'camera') renderCam(); if (m === 'prompt') renderPrompt(); if (m === 'camera' || m === 'prompt') renderShots();
+  try { localStorage.setItem('lukuluku-mode', m); } catch (_) { } }
+function showTab(t) {
+  if (t === 'help') { helpOpen = true; $$('#right .pane').forEach(p => p.classList.toggle('on', p.id === 'p-help')); $('#helpHead').hidden = false; if (narrow()) $('#right').scrollIntoView({ block: 'start' }); return; }
+  if (t === 'insp') { const k = kindOf(engine.selected); return setMode(k || (PANE[mode] === 'insp' ? mode : 'set')); }
+  setMode({ cam: 'camera', shots: 'camera', grade: 'look', prompt: 'prompt' }[t] || 'set'); }
 $$('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+$('#modes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
+$('#exportBtn').onclick = () => setMode('prompt');
+$('#helpClose').onclick = () => setMode(mode);
+{ const mq = matchMedia('(max-width:1000px)'); const place = () => { const seg = $('#viewSeg'); if (mq.matches) $('#vp').appendChild(seg); else $('#viewHome').after(seg); }; mq.addEventListener('change', place); place(); }
 let hudT; function hudSoon() { clearTimeout(hudT); hudT = setTimeout(hud, 200); }
 function hud() { if (!doc) return; const A = analyse(engine); $('#hudL').innerHTML = `<b>${esc(cap(A.shotSize))}</b> · ${esc(A.angle)} · ${esc(CAT.optics[doc.cam.O].short)} ${A.focus ? '· focus ' + esc(A.focus) : ''}`; if ($('#p-prompt').classList.contains('on') && document.activeElement?.id !== 'pText') { const t = $('#pText'); if (t) t.value = buildPrompt(engine, { style: pStyle, control: pControl, legend: lastPasses?.legendText }); } }
 function placeThirds() { const th = $('#thirds'), vp = engine.vp; if (!vp) return; const r = cv.getBoundingClientRect(), k = r.width / cv.width;
@@ -609,7 +631,7 @@ addEventListener('click', (e) => { if (!$('#projPop').hidden && !e.target.closes
 const FOLDS = 'lukuluku-folds'; const folds = (() => { try { return JSON.parse(localStorage.getItem(FOLDS) || '{}'); } catch (_) { return {}; } })();
 const secKey = (h) => (h.firstChild && h.firstChild.nodeType === 3 ? h.firstChild.textContent : h.textContent).trim().split('\n')[0];
 function foldify() { for (const sec of document.querySelectorAll('#right .sec, #left .sec')) { const h = sec.querySelector(':scope > h2'); if (!h || sec.classList.contains('fold')) continue;
-  sec.classList.add('fold'); const k = secKey(h); if (folds[k]) sec.classList.add('closed'); h.setAttribute('role', 'button'); h.tabIndex = 0; h.setAttribute('aria-expanded', !folds[k]); } }
+  sec.classList.add('fold'); const k = secKey(h), shut = folds[k] ?? !!sec.dataset.closed; if (shut) sec.classList.add('closed'); h.setAttribute('role', 'button'); h.tabIndex = 0; h.setAttribute('aria-expanded', !shut); } }
 document.addEventListener('click', (e) => { const h = e.target.closest('.sec.fold > h2'); if (!h || e.target.closest('button, select, input, a, label')) return; const sec = h.parentElement; const c = sec.classList.toggle('closed'); h.setAttribute('aria-expanded', !c); folds[secKey(h)] = c; try { localStorage.setItem(FOLDS, JSON.stringify(folds)); } catch (_) { } });
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sec.fold > h2')) { e.preventDefault(); e.target.click(); } });
 new MutationObserver(() => foldify()).observe(document.body, { childList: true, subtree: true }); foldify();
@@ -617,10 +639,10 @@ new MutationObserver(() => foldify()).observe(document.body, { childList: true, 
 const TOUR = [
   ['#preset', 'Scenes', 'Start from a ready-made scene here. The Project menu resets it, saves it or opens a saved one.'],
   ['#vp', 'The picture', 'This is the shot camera. Drag to orbit, pinch or wheel to zoom. Tap a person or set piece to select it. V switches to the free stage view for moving things.'],
-  ['#castList', 'Cast, set and lights', 'Everyone and everything in the scene. Tap a name to select it; lights have their own list with on/off switches.'],
-  ['#right .tabs', 'Settings', 'Selected shows whatever you picked: pose, outfit, eyeline. Camera & look frames the shot (or press 1–7), Grade colours it, Shots and Prompt export it.'],
+  ['#modes', 'Six modes', 'Work in shooting order: Set, Cast, Light, Camera, Look, Prompt. Each mode shows only its own list and settings.'],
+  ['#right', 'Settings', 'Whatever you select shows here, in plain groups. Tap something in the picture or the list. Camera frames the shot (or press 1–7), Look colours it, Prompt exports it.'],
   ['#undo', 'Undo and History', 'Every change can be undone, and History names each step so you can jump back several at once.'],
-  ['[data-t="help"]', 'Help is everywhere', 'Hover any control (or long-press on a phone) for a hint; the ⓘ beside a setting opens its page in this manual. ? lists every shortcut.'],
+  ['#projBtn', 'Help is everywhere', 'Hover any control (or long-press on a phone) for a hint; the ⓘ beside a setting opens its page in the manual. The manual is in this menu, and ? lists every shortcut.'],
 ];
 function tour(i = 0) { let el = document.getElementById('tour'); if (!el) { el = document.createElement('div'); el.id = 'tour'; el.innerHTML = '<div class="ring"></div><div class="card" role="dialog" aria-live="polite"></div>'; document.body.appendChild(el); }
   if (i >= TOUR.length) { el.hidden = true; try { localStorage.setItem('lukuluku-tour', '1'); } catch (_) { } return; }
@@ -669,5 +691,7 @@ $('#p-cam').addEventListener('change', (e) => { const t = e.target;
   if (t.dataset.sd) { doc.cam.shot = { ...(doc.cam.shot || {}), [t.dataset.sd]: t.value, named: '' }; commit('Shot design'); if (['size', 'angle', 'pos'].includes(t.dataset.sd)) shotFrame(); else renderCam(); } });
 $('#p-cam').addEventListener('click', (e) => { if (e.target.closest('[data-sd-go]')) shotFrame(); if (e.target.closest('[data-sd-clear]')) { delete doc.cam.shot; renderCam(); commit('Shot design cleared'); } });
 const help = initHelp({ pane: $('#p-help'), showTab });
+$('#helpBtn').onclick = () => help.go('screen');
+setMode((() => { try { return localStorage.getItem('lukuluku-mode'); } catch (_) { return null; } })() || 'set'); vhint();
 if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
 }

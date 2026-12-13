@@ -22,12 +22,19 @@ export const HELP = [
   { id: 'about', title: 'What Lukuluku Stage is', short: 'A virtual set for planning shots: block people and set pieces, light them, frame them, grade them and export prompts, passes and storyboards.',
     body: `<p>Lukuluku Stage is a small virtual film set that runs in your browser or as the Android app. You place people and set pieces, light them, choose a lens and a framing, give the picture a look, and save shots. From any shot you can export a storyboard PDF, an AI-image or video prompt, control images (depth, pose skeletons, ID mask) and a colour LUT for your editor.</p>
     <p>Everything you see is live 3D: orbit around it, change anything and the frame updates. Nothing is uploaded anywhere; your work stays on this device until you save a project file.</p>` },
-  { id: 'screen', title: 'The screen', short: 'Top bar: scene, view and history. Left: cast, set and lights. Centre: the viewport. Right: tabs for the selection, camera and look, shots, grade, prompt and this manual.',
-    body: dl([['Top bar', 'Scene menu, Shot view / Stage view, Realistic / Blocking people, Undo (↶), Redo (↷), History, render quality, the shortcut sheet (?) and the Project menu (reset, save, open, tour).'],
-      ['Left panel', 'Cast (people), Set (set pieces and the kit to add more) and Lights. Click a name to select it.'],
-      ['Viewport', 'The picture. In shot view it is exactly what the shot camera sees; in stage view it is a free working view of the whole set.'],
+  { id: 'screen', title: 'The screen', short: 'Top bar: scene, Shot / Stage view, undo and history, Project menu, Export. Left rail: the six modes. Then the mode\'s list, the viewport, and the settings for whatever is selected.',
+    body: dl([['Top bar', 'Scene menu, Shot / Stage view, Undo (↶), Redo (↷), History (⟲), the shortcut sheet (?), the Project menu and Export. The Project menu holds display settings (Realistic / Blocking people, render quality), reset, save, open, this manual and the tour.'],
+      ['Modes', 'The rail on the left (along the bottom on a phone) works in shooting order: <b>Set</b>, <b>Cast</b>, <b>Light</b>, <b>Camera</b>, <b>Look</b>, <b>Prompt</b>. Each mode shows only its own list and settings. Selecting something in the picture opens the mode it belongs to.'],
+      ['List', 'Set, Cast and Light show their objects and the kit to add more. Camera and Prompt show the shot list. Look has no list, so the picture gets the room.'],
+      ['Viewport', 'The picture. In shot view it is exactly what the shot camera sees; in stage view it is a free working view of the whole set. A short hint at the top says what the mouse does in each view.'],
       ['Tool bar', 'Under the viewport. Its buttons change with the view: Thirds, Save shot and Passes in shot view; Move, Rotate, Scale and friends in stage view.'],
-      ['Right tabs', 'Selected (whatever is selected, or the set when nothing is), Camera &amp; look, Shots, Grade, Prompt and Help. Click a section heading to fold it away; the app remembers which you folded.'], ['On a phone', 'The picture stays pinned at the top while you scroll the lists and settings under it. Selecting something scrolls to its settings.']]) },
+      ['Settings', 'On the right: the selected object in plain groups (a light reads Light, Shape, In the shot, then Placement and size), or the camera, the grade or the prompt in those modes. Click a section heading to fold it away; the app remembers which you folded.'],
+      ['Status bar', 'At the bottom on a computer: how many people, set pieces and lights, what is selected, and the look code.'],
+      ['On a phone', 'The picture stays pinned at the top with Shot / Stage on it, the modes sit along the bottom, and the list and settings scroll in between.']]) },
+  { id: 'modes', title: 'Modes', short: 'Set, Cast, Light, Camera, Look, Prompt: the shoot in order. Each mode shows only its own list and settings.',
+    body: dl([['Set', 'The room: set pieces, the kit to add more, and with nothing selected the sky, ambient light and set notes.'], ['Cast', 'The people: who they are, pose, costume, eyeline.'], ['Light', 'Practicals and film lights, each with an on/off switch in the list. A light reads Light, Shape, In the shot, then Placement and size (folded).'],
+      ['Camera', 'Quick framing, named shots, lens and the shot list.'], ['Look', 'The grade, film look, wheels, curves and scopes. No list here, so the picture gets the room.'], ['Prompt', 'Prompts for image and video models, control passes, storyboards and shot packs. Export in the top bar opens it.'],
+      ['Selecting', 'Tapping a person, light or set piece in the picture opens the mode it belongs to. Switching to a mode that does not own the selection clears it.']]) },
   { id: 'quickstart', title: 'Your first shot in two minutes', short: 'Pick a scene, adjust people, frame, light, save the shot.',
     body: `<ol><li>Pick a scene from the menu at the top left (or start from <b>Empty stage</b>).</li>
     <li>Click a person in the viewport or in the Cast list. In <b>Selected</b> change their pose, outfit and where they look.</li>
@@ -219,6 +226,7 @@ export const HELP = [
 
 /* ---------------- which control opens which section ---------------- */
 export const BIND = [
+  ['#modes [data-mode]', 'modes'], ['#exportBtn', 'prompt'], ['#helpBtn', 'about'], ['#helpClose', 'about'],
   ['#preset', 'preset'], ['#resetScene', 'reset'], ['#vShot', 'views'], ['#vStage', 'views'], ['#pReal', 'people-mode'], ['#pBlock', 'people-mode'],
   ['#projBtn', 'project'], ['#tourBtn', 'about'], ['#backLab2', 'classic'], ['#tour button', 'about'], ['#undo', 'undo'], ['#redo', 'undo'], ['#histBtn', 'history'], ['#quality', 'quality'], ['#keysBtn', 'keys'], ['#saveProj', 'saveproj'], ['#openProj', 'openproj'],
   ['#addPerson', 'addperson'], ['#realAll', 'offline'], ['#kitSel', 'kit'], ['#addObj', 'kit'], ['#lightSel', 'lights'], ['#addLight', 'lights'], ['[data-toggle]', 'lights'],
@@ -276,6 +284,7 @@ export function initHelp({ pane, showTab }) {
     tip.innerHTML = `<b>${esc(h.title)}</b><span>${esc(el.dataset.tip || h.short)}</span><button type="button" data-go="${h.id}">More in the manual ›</button>`; tip.hidden = false;
     const r = el.getBoundingClientRect(), tw = Math.min(320, innerWidth - 16); tip.style.width = tw + 'px';
     const th = tip.offsetHeight; let x = Math.min(Math.max(8, r.left), innerWidth - tw - 8), y = r.bottom + 8; if (y + th > innerHeight - 8) y = Math.max(8, r.top - th - 8);
+    if (el.closest('#modes') && r.right + tw + 16 < innerWidth) { x = r.right + 8; y = Math.min(r.top, innerHeight - th - 8); } // the rail: open beside it, not over the next mode
     tip.style.left = x + 'px'; tip.style.top = y + 'px'; };
   const hide = () => { tip.hidden = true; cur = null; };
   document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const el = e.target.closest('[data-help]:not([aria-expanded="true"])'); clearTimeout(tT);
