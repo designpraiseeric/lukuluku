@@ -10,6 +10,7 @@ import { PoseEditor, HANDS } from './poseedit.js';
 import { initLookPanel } from './lookpanel.js';
 import { initHelp, HELP } from './help.js';
 import { initPalette, startScreen } from './palette.js';
+import { runChecks } from './checks.js';
 import { draw as drawPlan, fit as planFit, view as planMake, bounds as planBounds, hit as planHit, plotSheetPDF } from './plan.js';
 import { LOCATION_KIT } from './locations.js';
 let planOn = false, planDirty = true, planView = null, planDrag = null, planUser = null, planPan = null, planShapes = null; const planPts = new Map(); const planOpts = { labels: true, throwOn: true, coneOn: true }; // Plan view state
@@ -339,7 +340,7 @@ function renderCam() {
   const stops = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16]; const N = c.N || O.N;
   const camH = engine.shotCam.position.y;
   const fpN = (engine.focusPerson() || doc.people[0])?.name || '';
-  $('#p-cam').innerHTML = `<div class="sec"><h2>Quick framing</h2>
+  $('#p-cam').innerHTML = checksHTML() + `<div class="sec"><h2>Quick framing</h2>
     ${row('Frame', `<select id="qfWho">${doc.people.map(p => `<option ${p.name === fpN ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}${doc.people.length > 1 ? `<option value="__all">Everyone</option>` : ''}</select>`)}
     ${row('Angle', `<select id="qfAz">${opt([['0', 'Front'], ['35', '¾ from their left'], ['-35', '¾ from their right'], ['80', 'Profile, their left'], ['-80', 'Profile, their right'], ['180', 'From behind']], qfAz)}</select>`)}
     ${row('Height', `<select id="qfEl">${opt([['0', 'Eye level'], ['18', 'High angle'], ['50', 'Very high'], ['-18', 'Low angle'], ['-35', 'Very low']], qfEl)}</select>`)}
@@ -404,7 +405,7 @@ async function thumbNow(shot) { const keep = { cam: clone(doc.cam), look: clone(
   const ar = parseFloat(doc.look.A); const W = 320, H = Math.round(W / ar); const c = engine.beauty(W, H); const url = c.toDataURL('image/jpeg', .8);
   doc.cam = keep.cam; doc.look = keep.look; await engine.applyLook(); thumbs.set(shot.id, url); return url; }
 function specLine(s) { const O = CAT.optics[s.cam.O]; return `${O.short} · ${s.look.L} ${CAT.lighting[s.look.L].short} · ${CAT.color[s.look.C].short}`; }
-async function saveShot(name) { const A = analyse(engine); const s = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name || cap(A.shotSize) + (A.main ? ` — ${A.main.p.name}` : ''), cam: clone(doc.cam), look: clone(doc.look), note: doc.cam.note || '', anim: doc.anim ? clone(doc.anim) : undefined };
+async function saveShot(name) { const A = analyse(engine); const s = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name || cap(A.shotSize) + (A.main ? ` — ${A.main.p.name}` : ''), cam: clone(doc.cam), look: clone(doc.look), note: doc.cam.note || '', anim: doc.anim ? clone(doc.anim) : undefined, code: A.code, mainId: A.main?.p.id };
   doc.shots.push(s); await thumb(s); commit(); renderShots(); showTab('shots'); toast('Shot saved'); }
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 function renderShots() {
@@ -581,7 +582,21 @@ $('#exportBtn').onclick = () => setMode('prompt');
 $('#helpClose').onclick = () => setMode(mode);
 { const mq = matchMedia('(max-width:1000px)'); const place = () => { const seg = $('#viewSeg'); if (mq.matches) $('#vp').appendChild(seg); else $('#viewHome').after(seg); }; mq.addEventListener('change', place); place(); }
 let hudT; function hudSoon() { clearTimeout(hudT); hudT = setTimeout(hud, 200); }
-function hud() { if (!doc) return; planDirty = true; const A = analyse(engine); $('#hudL').innerHTML = `<b>${esc(cap(A.shotSize))}</b> · ${esc(A.angle)} · ${esc(CAT.optics[doc.cam.O].short)} ${A.focus ? '· focus ' + esc(A.focus) : ''}`; if ($('#p-prompt').classList.contains('on') && document.activeElement?.id !== 'pText') { const t = $('#pText'); if (t) t.value = buildPrompt(engine, { style: pStyle, control: pControl, legend: lastPasses?.legendText }); } }
+function hud() { if (!doc) return; planDirty = true; const A = analyse(engine); updateChecks(A); $('#hudL').innerHTML = `<b>${esc(cap(A.shotSize))}</b> · ${esc(A.angle)} · ${esc(CAT.optics[doc.cam.O].short)} ${A.focus ? '· focus ' + esc(A.focus) : ''}`; if ($('#p-prompt').classList.contains('on') && document.activeElement?.id !== 'pText') { const t = $('#pText'); if (t) t.value = buildPrompt(engine, { style: pStyle, control: pControl, legend: lastPasses?.legendText }); } }
+/* ---------------- Checks: 180° line, 30° rule, coverage, gear in frame, colour temperature (checks.js) ---------------- */
+let lastChecks = [];
+function updateChecks(A) { try { lastChecks = runChecks({ doc, engine, analysis: A, focusId: engine.focusPerson()?.id }); } catch (e) { console.warn('checks', e); lastChecks = []; }
+  const nP = lastChecks.filter(c => c.level === 'problem').length, nN = lastChecks.length - nP;
+  const b = document.querySelector('#modes [data-mode="camera"]'); if (b) { let dot = b.querySelector('.cbadge'); if (!dot) { dot = document.createElement('i'); dot.className = 'cbadge'; b.appendChild(dot); } dot.textContent = nP || ''; dot.hidden = !nP; b.title = nP ? `Camera: ${nP} check${nP > 1 ? 's' : ''} to look at` : 'Camera: framing, lens, named shots and the shot list'; }
+  const st = $('#stChecks'); if (st) { st.innerHTML = nP ? `<b class="warn">${nP} problem${nP > 1 ? 's' : ''}</b>` : nN ? `${nN} note${nN > 1 ? 's' : ''}` : 'Checks clear'; }
+  const sec = $('#checksSec'); if (sec) sec.outerHTML = checksHTML(); }
+function checksHTML() { const nP = lastChecks.filter(c => c.level === 'problem').length;
+  return `<div class="sec" id="checksSec"><h2>Checks <span class="code">${lastChecks.length ? (nP ? nP + ' problem' + (nP > 1 ? 's' : '') + ' · ' : '') + (lastChecks.length - nP) + ' note' + (lastChecks.length - nP === 1 ? '' : 's') : 'all clear'}</span></h2>
+    <div class="note">Against the 180° and 30° rules, coverage, gear in frame and colour temperature, across the shot camera and your saved shots.</div>
+    ${lastChecks.map((c, i) => `<div class="chk ${c.level}"><span class="chl">${c.level === 'problem' ? 'Problem' : 'Note'}</span><b>${esc(c.title)}</b><p>${esc(c.body)}</p>${c.act ? `<button data-chk="${i}">${c.act.kind === 'shot' ? 'Go to the shot' : 'Select it'}</button>` : ''}</div>`).join('')}</div>`; }
+$('#stChecks').onclick = () => setMode('camera');
+$('#p-cam').addEventListener('click', e => { const b = e.target.closest('[data-chk]'); if (!b) return; const c = lastChecks[+b.dataset.chk]; if (!c || !c.act) return;
+  if (c.act.kind === 'shot') goShotNow(c.act.id); else select(c.act.id, true); });
 function placeThirds() { const th = $('#thirds'), vp = engine.vp; if (!vp) return; const r = cv.getBoundingClientRect(), k = r.width / cv.width;
   th.style.left = vp.x * k + 'px'; th.style.width = vp.w * k + 'px'; th.style.top = (cv.height - vp.y - vp.h) * k + 'px'; th.style.height = vp.h * k + 'px';
   const [a, b, c, d] = th.children; a.style.cssText = 'left:33.33%;top:0;bottom:0;width:1px'; b.style.cssText = 'left:66.66%;top:0;bottom:0;width:1px'; c.style.cssText = 'top:33.33%;left:0;right:0;height:1px'; d.style.cssText = 'top:66.66%;left:0;right:0;height:1px'; }
@@ -810,5 +825,5 @@ addEventListener('popstate', () => {
     if (e && e[1]()) { e[2](); queueMicrotask(backSync); } else AppP.exitApp(); }); }
 new MutationObserver(backSoon).observe(document.body, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true, childList: true });
 setMode((() => { try { return localStorage.getItem('lukuluku-mode'); } catch (_) { return null; } })() || 'set'); vhint();
-if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
+if (FIXEDQ) { window.__lk = { engine, pose, doc: () => doc, select, renderInspector, help, syncOrbit, plan: () => planView, checks: () => { hud(); return lastChecks; }, saveShot, tl: { seek: (t) => tlSeek(t), key: () => $('#tlKey').click(), play: (f) => tlPlay(f) } }; window.__tc = tc; }
 }
