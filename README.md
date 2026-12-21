@@ -46,7 +46,7 @@ Credits: cast scans (CC BY 4.0) by deep3dstudio and yaro.pro via Sketchfab; set 
 
 ## License
 
-Code is MIT licensed (see [LICENSE](LICENSE)). Third-party assets keep their own licenses: cast scans are CC BY 4.0 (credits above), Poly Haven props and textures are CC0.
+Code is under the [PolyForm Shield License 1.0.0](LICENSE): free for any work, client work included; no competing products. Renders, plates, LUTs and writing are © DesignPraise Studio, all rights reserved. Third-party assets keep their own licenses: cast scans are CC BY 4.0 (credits above), Poly Haven props and textures are CC0. Versions before 21 December 2026 were MIT. Details: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Names and logos: https://designpraiseeric.pages.dev/license/#trademarks
 
 ## Brand
 
