@@ -29,14 +29,21 @@ jobs:
         run: |
           sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" android/app/build.gradle
           sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
-      - name: Stable signing key (so updates install over the old version)
-        # Point Gradle at the committed key explicitly; relying on ~/.android/debug.keystore silently
-        # produced a new key on every build, so no APK could ever update another.
+      - name: Signing keys (new private release key; the old public key only for the legacy bridge build)
+        env: { ANDROID_RELEASE_PASSWORD: '${{ secrets.ANDROID_RELEASE_PASSWORD }}' }
         run: |
+          if [ -z "$ANDROID_RELEASE_PASSWORD" ]; then echo "::error::Add the repository secret ANDROID_RELEASE_PASSWORD (see SIGNING.md). Nothing is released without it."; exit 1; fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in android-keystore/lukuluku-release.jks.enc -out android-keystore/lukuluku-release.jks -pass env:ANDROID_RELEASE_PASSWORD
           cat >> android/app/build.gradle <<'GRADLE'
 
           android {
               signingConfigs {
+                  release {
+                      storeFile file("${rootDir}/../android-keystore/lukuluku-release.jks")
+                      storePassword System.getenv("ANDROID_RELEASE_PASSWORD")
+                      keyAlias 'lukuluku'
+                      keyPassword System.getenv("ANDROID_RELEASE_PASSWORD")
+                  }
                   debug {
                       storeFile file("${rootDir}/../android-keystore/lukuluku-debug.keystore")
                       storePassword 'android'
@@ -44,31 +51,50 @@ jobs:
                       keyPassword 'android'
                   }
               }
-              buildTypes { debug { signingConfig signingConfigs.debug } }
+              buildTypes {
+                  release { signingConfig signingConfigs.release; minifyEnabled false }
+                  debug { signingConfig signingConfigs.debug }
+              }
+              lint { checkReleaseBuilds false; abortOnError false }
           }
           GRADLE
       - name: Accept SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - name: Build APK
+      - name: Build the app (new key)
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk Lukuluku-1.0.${{ github.run_number }}.apk
-      - name: Check the APK is signed with the stable key
+        env: { ANDROID_RELEASE_PASSWORD: '${{ secrets.ANDROID_RELEASE_PASSWORD }}' }
+        run: ./gradlew assembleRelease --no-daemon
+      - run: cp android/app/build/outputs/apk/release/app-release.apk Lukuluku-1.0.${{ github.run_number }}.apk
+      - name: Build the legacy bridge (old key, shows the "reinstall" notice)
+        run: |
+          echo '{"moved":true,"download":"https://designpraiseeric.pages.dev/get/lukuluku/android"}' > www/moved.json
+          npx cap copy android
+          (cd android && ./gradlew assembleDebug --no-daemon)
+          cp android/app/build/outputs/apk/debug/app-debug.apk Lukuluku-1.0.${{ github.run_number }}-legacy.apk
+          rm www/moved.json
+      - name: Check both signatures
         run: |
           SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          GOT=$("$SIGNER" verify --print-certs Lukuluku-1.0.${{ github.run_number }}.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
-          WANT=794f25e9e52ebcafd6b3fbb83484c7a41cee8a77f4fc0215d1714c45df295f5c
-          echo "signer: $GOT"; [ "$GOT" = "$WANT" ] || { echo "APK is not signed with the stable Lukuluku key"; exit 1; }
+          cert() { "$SIGNER" verify --print-certs "$1" | grep -m1 'SHA-256 digest' | awk '{print $NF}'; }
+          NEW=$(cert Lukuluku-1.0.${{ github.run_number }}.apk); OLD=$(cert Lukuluku-1.0.${{ github.run_number }}-legacy.apk)
+          echo "app: $NEW"; echo "legacy: $OLD"
+          [ "$NEW" = "fdeb0d4d265e33694491155807602ed1619497960e1f4257f62f9d0da4c86dd9" ] || { echo "app is not signed with the release key"; exit 1; }
+          [ "$OLD" = "794f25e9e52ebcafd6b3fbb83484c7a41cee8a77f4fc0215d1714c45df295f5c" ] || { echo "legacy bridge is not signed with the old key"; exit 1; }
       - uses: actions/upload-artifact@v4
         with: { name: Lukuluku-apk, path: 'Lukuluku-*.apk' }
-      - uses: softprops/action-gh-release@v2
+      - name: Release (legacy bridge uploaded first, then the app)
         if: github.ref == 'refs/heads/main'
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Lukuluku 1.0.${{ github.run_number }}
-          body: |
-            Android app with every rendered plate built in, so it works fully offline. Download the .apk on your phone, open it and allow "Install unknown apps" for your browser or file manager when asked.
-            Coming from 1.0.13 or older? Those builds were each signed with a different key, so uninstall the old app once (Save project first: projects and My poses live inside the app). From 1.0.14 on, every update installs over the last one.
-            Web version: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
-          files: Lukuluku-*.apk
-          make_latest: true
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          V=1.0.${{ github.run_number }}
+          cat > notes.md <<EOF
+          Android app with every rendered plate built in, so it works fully offline. Download **Lukuluku-$V.apk** on your phone, open it and allow "Install unknown apps" for your browser or file manager when asked.
+
+          **Updating from 1.0.35 or older:** Lukuluku moved to a new private signing key, so this version can't install over an old one. Open your old Lukuluku and tap *Save a backup* (or use Project › Save project), uninstall it, install this one, then open the backup with Project › Open project…
+
+          *Lukuluku-$V-legacy.apk* is only for old copies: it installs over them and walks you through those steps. New installs don't need it.
+
+          Web version: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          EOF
+          gh release create "v$V" "Lukuluku-$V-legacy.apk" --title "Lukuluku $V" --notes-file notes.md --latest
+          gh release upload "v$V" "Lukuluku-$V.apk"

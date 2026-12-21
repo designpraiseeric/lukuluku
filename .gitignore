@@ -3,3 +3,4 @@ www/
 android/
 .DS_Store
 __pycache__/
+android-keystore/*-release.jks

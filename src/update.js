@@ -20,7 +20,7 @@
     let rel; try { const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { signal: ctl.signal, headers: { Accept: 'application/vnd.github+json' } }); if (!r.ok) return; rel = await r.json(); } catch (_) { return; }
     const latest = String(rel.tag_name || '').replace(/^v/, '');
     if (!latest || !newer(latest, mine) || get(SKIP) === latest) return;
-    const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
+    const apk = (rel.assets || []).find(a => /\.apk$/i.test(a.name) && !/-legacy/i.test(a.name));
     show(mine, latest, apk ? apk.browser_download_url : rel.html_url);
   }
 

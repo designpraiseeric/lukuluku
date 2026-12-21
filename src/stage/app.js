@@ -791,7 +791,9 @@ $('#preset').onchange = e => { const k = e.target.value; setDoc(newDoc(k), true)
 function confirmSwap() { return true; }
 $('#saveProj').onclick = () => dl(`${fileBase('project')}.json`, JSON.stringify(doc, null, 2));
 $('#openProj').onclick = () => $('#openFile').click();
-$('#openFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const d = JSON.parse(await f.text()); if (!d.people || !d.objects || !d.cam) throw 0; PID = 1 + Math.max(0, ...d.people.map(p => +String(p.id).slice(1) || 0)); thumbs.clear(); setDoc(d); toast('Project opened'); } catch (_) { toast('That file is not a Lukuluku Stage project'); } e.target.value = ''; };
+$('#openFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const d = JSON.parse(await f.text());
+  if (d && d['lukuluku-backup'] && d.localStorage) { if (!confirm('Restore this Lukuluku backup? It replaces the projects, My poses and settings on this device.')) { e.target.value = ''; return; } for (const k in d.localStorage) { try { localStorage.setItem(k, d.localStorage[k]); } catch (_) { } } toast('Backup restored'); setTimeout(() => location.reload(), 700); e.target.value = ''; return; }
+  if (!d.people || !d.objects || !d.cam) throw 0; PID = 1 + Math.max(0, ...d.people.map(p => +String(p.id).slice(1) || 0)); thumbs.clear(); setDoc(d); toast('Project opened'); } catch (_) { toast('That file is not a Lukuluku Stage project'); } e.target.value = ''; };
 const canSave = () => !!downloads || !window.claude;
 
 function renderAll() { $('#preset').value = doc.preset; renderLists(); renderInspector(); renderCam(); if ($('#p-shots').classList.contains('on')) renderShots(); if ($('#p-prompt').classList.contains('on')) renderPrompt(); renderTools(); hudSoon(); }
